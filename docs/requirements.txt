@@ -1,0 +1,8 @@
+# CPU torch is enough: autodoc imports the pure-Python package from torch-ext/,
+# and the compiled kernels are only loaded on the first op call.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch>=2.13
+sphinx>=8
+furo
+myst-parser
+sphinx-copybutton

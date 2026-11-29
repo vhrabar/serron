@@ -9,7 +9,7 @@ from enum import Enum, IntEnum
 
 class Operation(Enum):
     """
-    Morphological operations
+    The morphological operations serron implements, by name.
     """
 
     ERODE = "erode"
@@ -23,7 +23,15 @@ class Operation(Enum):
 
 class BorderMode(Enum):
     """
-    OuB neighborhood border mode.
+    How a window reads the taps that fall outside the image.
+
+    ``REFLECT``
+        Mirror across the edge without repeating the edge pixel (``…cb|abcd|cb…``).
+    ``REPLICATE``
+        Repeat the edge pixel (``…aa|abcd|dd…``). The default of the basic operators and layers.
+    ``CONSTANT``
+        Leave the outside taps out of the window, as if the image were padded with ``+inf`` for an erosion and
+        ``-inf`` for a dilation. The default of the geodesic reconstructions.
     """
 
     REFLECT = "reflect"

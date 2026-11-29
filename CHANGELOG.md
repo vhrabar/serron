@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Documentation on Read the Docs at https://serron.readthedocs.io/: install, usage, tuning, implementation and
+    building guides, and an API reference generated from the docstrings.(#90).
+
+### Fixed
+
+- The docstrings of the morphology operators, the structuring-element builders, `BorderMode` and the learnable layers
+    give shapes, the kernel layout, the anchor tap, gradient behaviour and the errors raised. `opening`, `closing` and
+    `gradient` no longer say they return a top-hat tensor, and the layers document their constructor parameters (#90).
+- The README described `BorderMode.CONSTANT` as padding with a constant. Out-of-image taps are left out of the window,
+    as if the image were padded with `+inf` for an erosion and `-inf` for a dilation; the behaviour is unchanged (#90).
+- Building from source on Windows ARM64 no longer fails in `uv sync`: the lock had leaked resolved PyPI packages such as
+    `numpy` and `markupsafe` from AMD's ROCm index, which has no Windows ARM64 wheels. That index is now declared
+    explicit, so only packages pinned to it resolve from it.
+
 ## [0.6.0] - 2026-11-20
 
 ### Added

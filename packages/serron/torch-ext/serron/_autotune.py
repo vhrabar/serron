@@ -457,7 +457,7 @@ def autotune(
     :param reps: timed repetitions per candidate.
     :param force: tune again even where a result is already known.
     :returns: for each problem tuned or already known, from :func:`shape_key` to the :class:`Algorithm` value that is
-    used (``0`` when the heuristic stays).
+        used (``0`` when the heuristic stays).
     :raises RuntimeError: if CUDA is not available, or a CUDA graph is being captured and something needs tuning.
     """
     if not torch.cuda.is_available():
