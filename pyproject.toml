@@ -39,6 +39,13 @@ name = "pytorch-rocm100"
 url = "https://download.pytorch.org/whl/rocm10.0"
 explicit = true
 
+# Hosts the sdists the ROCm wheels above link to.
+# Nothing resolves from it, but Dependabot needs it as a registry to reach the host.
+[[tool.uv.index]]
+name = "amd-rocm"
+url = "https://stable.repo.amd.com/rocm/core/whl-next"
+explicit = true
+
 [tool.uv.workspace]
 members = ["packages/*"]
 
