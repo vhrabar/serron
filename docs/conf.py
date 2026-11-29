@@ -21,15 +21,13 @@ sys.path.insert(0, os.path.join(PACKAGE, "torch-ext"))
 sys.path.insert(0, os.path.join(DOCS, "_ext"))
 sys.modules["serron._cmake_ops"] = mock.MagicMock()
 
-import serron  # noqa: E402
-
 with open(os.path.join(PACKAGE, "pyproject.toml"), "rb") as _f:
     _pyproject = tomllib.load(_f)["project"]
 
 project = "serron"
 author = "Vedran Hrabar"
 copyright = "2026, Vedran Hrabar"
-release = serron.__version__
+release = _pyproject["version"]
 version = ".".join(release.split(".")[:2])
 
 extensions = [
