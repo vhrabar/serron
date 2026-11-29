@@ -1,6 +1,6 @@
 [project]
 name = "serron"
-version = "0.6.0"
+version = "0.6.1"
 description = "Mathematical Morphology module for PyTorch (CUDA and ROCm), providing differentiable operators and learnable network layers."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -64,7 +64,7 @@ dependencies = [
 [project.urls]
 Homepage = "https://github.com/vhrabar/serron"
 Source = "https://github.com/vhrabar/serron"
-Documentation =  "https://github.com/vhrabar/serron/wiki"
+Documentation =  "https://serron.readthedocs.io/en/latest/"
 Changelog = "https://github.com/vhrabar/serron/blob/main/CHANGELOG.md"
 "Bug Tracker" = "https://github.com/vhrabar/serron/issues"
 
