@@ -1,5 +1,5 @@
 """
-Serron: CUDA-accelerated mathematical morphology for PyTorch.
+Serron: differentiable mathematical morphology for PyTorch on CUDA, ROCm and CPU.
 """
 
 from __future__ import annotations

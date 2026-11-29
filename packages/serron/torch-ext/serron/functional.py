@@ -1,5 +1,5 @@
 """
-Stateless morphological operations backed by the CUDA kernels.
+Stateless morphological operations backed by the compiled CUDA, ROCm and CPU kernels.
 """
 
 from __future__ import annotations
@@ -15,11 +15,18 @@ from .enums import BORDER_TO_INT, BorderMode
 
 def erosion(input_: torch.Tensor, kernel: torch.Tensor, *, border: BorderMode = BorderMode.REPLICATE) -> torch.Tensor:
     """
-    Grayscale erosion (sliding minimum) of ``input`` by ``kernel``
-    :param input_: input tensor
-    :param kernel: kernel tensor
-    :param border: border mode
-    :return: eroded tensor
+    Grayscale erosion: the sliding minimum of ``input_ - kernel`` over each window.
+
+    The inputs are promoted to a common dtype first. The window is centred on the anchor tap
+    ``kernel[..., kH // 2, kW // 2]``. Gradients flow to both ``input_`` and ``kernel``: each output sends its gradient
+    to the single tap that won its window, the lowest offset on a tie.
+
+    :param input_: image batch of shape ``(N, C, H, W)``, floating dtype, on a CUDA, ROCm or CPU device.
+    :param kernel: additive structuring element of shape ``(kH, kW)``, shared by every channel, or ``(C, kH, kW)``,
+        one per channel; ``0`` marks a tap inside a flat element and ``-inf`` one outside it. Must be on the same
+        device as ``input_``.
+    :param border: how taps that fall outside the image are read; see :class:`~serron.enums.BorderMode`.
+    :return: the eroded tensor, same shape as ``input_``.
     """
     result: torch.Tensor = _ErodeFunction.apply(input_, kernel, BORDER_TO_INT[border])
     return result
@@ -27,11 +34,18 @@ def erosion(input_: torch.Tensor, kernel: torch.Tensor, *, border: BorderMode = 
 
 def dilation(input_: torch.Tensor, kernel: torch.Tensor, *, border: BorderMode = BorderMode.REPLICATE) -> torch.Tensor:
     """
-    Grayscale dilation (sliding maximum) of ``input`` by ``kernel``
-    :param input_: input tensor
-    :param kernel: kernel tensor
-    :param border: border mode
-    :return: dilated tensor
+    Grayscale dilation: the sliding maximum of ``input_ + kernel`` over each window.
+
+    The inputs are promoted to a common dtype first. The window is centred on the anchor tap
+    ``kernel[..., kH // 2, kW // 2]``. Gradients flow to both ``input_`` and ``kernel``: each output sends its gradient
+    to the single tap that won its window, the lowest offset on a tie.
+
+    :param input_: image batch of shape ``(N, C, H, W)``, floating dtype, on a CUDA, ROCm or CPU device.
+    :param kernel: additive structuring element of shape ``(kH, kW)``, shared by every channel, or ``(C, kH, kW)``,
+        one per channel; ``0`` marks a tap inside a flat element and ``-inf`` one outside it. Must be on the same
+        device as ``input_``.
+    :param border: how taps that fall outside the image are read; see :class:`~serron.enums.BorderMode`.
+    :return: the dilated tensor, same shape as ``input_``.
     """
     result: torch.Tensor = _DilateFunction.apply(input_, kernel, BORDER_TO_INT[border])
     return result
@@ -39,55 +53,80 @@ def dilation(input_: torch.Tensor, kernel: torch.Tensor, *, border: BorderMode =
 
 def opening(input_: torch.Tensor, kernel: torch.Tensor, *, border: BorderMode = BorderMode.REPLICATE) -> torch.Tensor:
     """
-    Opening: erosion followed by dilation.
-    :param input_: input tensor
-    :param kernel: kernel tensor
-    :param border: border mode
-    :return: top-hat tensor
+    Opening: :func:`erosion` followed by :func:`dilation` with the same ``kernel``.
+
+    Removes bright details smaller than the structuring element and keeps the rest of the image.
+
+    :param input_: image batch of shape ``(N, C, H, W)``, floating dtype, on a CUDA, ROCm or CPU device.
+    :param kernel: additive structuring element of shape ``(kH, kW)``, shared by every channel, or ``(C, kH, kW)``,
+        one per channel; ``0`` marks a tap inside a flat element and ``-inf`` one outside it. Must be on the same
+        device as ``input_``.
+    :param border: how taps that fall outside the image are read; see :class:`~serron.enums.BorderMode`.
+    :return: the opened tensor, same shape as ``input_``.
     """
     return dilation(erosion(input_, kernel, border=border), kernel, border=border)
 
 
 def closing(input_: torch.Tensor, kernel: torch.Tensor, *, border: BorderMode = BorderMode.REPLICATE) -> torch.Tensor:
     """
-    "Closing: dilation followed by erosion.
-    :param input_: input tensor
-    :param kernel: kernel tensor
-    :param border: border mode
-    :return: top-hat tensor
+    Closing: :func:`dilation` followed by :func:`erosion` with the same ``kernel``.
+
+    Fills dark details smaller than the structuring element and keeps the rest of the image.
+
+    :param input_: image batch of shape ``(N, C, H, W)``, floating dtype, on a CUDA, ROCm or CPU device.
+    :param kernel: additive structuring element of shape ``(kH, kW)``, shared by every channel, or ``(C, kH, kW)``,
+        one per channel; ``0`` marks a tap inside a flat element and ``-inf`` one outside it. Must be on the same
+        device as ``input_``.
+    :param border: how taps that fall outside the image are read; see :class:`~serron.enums.BorderMode`.
+    :return: the closed tensor, same shape as ``input_``.
     """
     return erosion(dilation(input_, kernel, border=border), kernel, border=border)
 
 
 def gradient(input_: torch.Tensor, kernel: torch.Tensor, *, border: BorderMode = BorderMode.REPLICATE) -> torch.Tensor:
     """
-    Morphological gradient: ``dilate(input) - erode(input)``.
-    :param input_: input tensor
-    :param kernel: kernel tensor
-    :param border: border mode
-    :return: top-hat tensor
+    Morphological gradient: ``dilation(input_) - erosion(input_)``.
+
+    Highlights edges: the result is large where intensity changes within one window.
+
+    :param input_: image batch of shape ``(N, C, H, W)``, floating dtype, on a CUDA, ROCm or CPU device.
+    :param kernel: additive structuring element of shape ``(kH, kW)``, shared by every channel, or ``(C, kH, kW)``,
+        one per channel; ``0`` marks a tap inside a flat element and ``-inf`` one outside it. Must be on the same
+        device as ``input_``.
+    :param border: how taps that fall outside the image are read; see :class:`~serron.enums.BorderMode`.
+    :return: the gradient tensor, same shape as ``input_``.
     """
     return dilation(input_, kernel, border=border) - erosion(input_, kernel, border=border)
 
 
 def top_hat(input_: torch.Tensor, kernel: torch.Tensor, *, border: BorderMode = BorderMode.REPLICATE) -> torch.Tensor:
     """
-    White top-hat: ``input - open(input)``
-    :param input_: input tensor
-    :param kernel: kernel tensor
-    :param border: border mode
-    :return: top-hat tensor
+    White top-hat: ``input_ - opening(input_)``.
+
+    Keeps the bright details that :func:`opening` removes.
+
+    :param input_: image batch of shape ``(N, C, H, W)``, floating dtype, on a CUDA, ROCm or CPU device.
+    :param kernel: additive structuring element of shape ``(kH, kW)``, shared by every channel, or ``(C, kH, kW)``,
+        one per channel; ``0`` marks a tap inside a flat element and ``-inf`` one outside it. Must be on the same
+        device as ``input_``.
+    :param border: how taps that fall outside the image are read; see :class:`~serron.enums.BorderMode`.
+    :return: the white top-hat tensor, same shape as ``input_``.
     """
     return input_ - opening(input_, kernel, border=border)
 
 
 def black_hat(input_: torch.Tensor, kernel: torch.Tensor, *, border: BorderMode = BorderMode.REPLICATE) -> torch.Tensor:
     """
-    Black top-hat: ``close(input) - input``
-    :param input_: input tensor
-    :param kernel: kernel tensor
-    :param border: border mode
-    :return: top-hat tensor
+    Black top-hat: ``closing(input_) - input_``.
+
+    Keeps the dark details that :func:`closing` fills.
+
+    :param input_: image batch of shape ``(N, C, H, W)``, floating dtype, on a CUDA, ROCm or CPU device.
+    :param kernel: additive structuring element of shape ``(kH, kW)``, shared by every channel, or ``(C, kH, kW)``,
+        one per channel; ``0`` marks a tap inside a flat element and ``-inf`` one outside it. Must be on the same
+        device as ``input_``.
+    :param border: how taps that fall outside the image are read; see :class:`~serron.enums.BorderMode`.
+    :return: the black top-hat tensor, same shape as ``input_``.
     """
     return closing(input_, kernel, border=border) - input_
 
