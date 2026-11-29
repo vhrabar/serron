@@ -124,8 +124,8 @@ se.from_tensor(my_weights)  # wrap an arbitrary 2-D tensor as a grayscale SE
 | Mode                   | Behavior                        |
 |------------------------|---------------------------------|
 | `BorderMode.REPLICATE` | Repeat the edge value (default) |
-| `BorderMode.REFLECT`   | Mirror across the edge          |
-| `BorderMode.CONSTANT`  | Pad with a constant             |
+| `BorderMode.REFLECT`   | Mirror across the edge, without repeating the edge pixel |
+| `BorderMode.CONSTANT`  | Leave out-of-image taps out of the window (`+inf` padding for erosion, `-inf` for dilation) |
 
 ### Learnable layers
 

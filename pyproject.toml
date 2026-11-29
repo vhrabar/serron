@@ -218,8 +218,8 @@ docstring-code-format = true
 preset            = "strict"
 python-version    = "3.12"
 search-path       = [".", "packages/serron/torch-ext"]
-project-excludes  = ["**/build/**", "dist/**", "cmake-build-*/**", "**/.venv/**", "scripts/rocm/**"]
-ignore-missing-imports = ["cupy", "cupyx.*"]
+project-excludes  = ["**/build/**", "dist/**", "cmake-build-*/**", "**/.venv/**", "**/.venv-docs/**", "docs/_build/**", "scripts/rocm/**"]
+ignore-missing-imports = ["cupy", "cupyx.*", "sphinx", "sphinx.*", "docutils", "docutils.*"]
 
 [tool.pyrefly.errors]
 # Lambda parameters cannot be annotated, so this only forces lambdas to be rewritten as defs.

@@ -74,3 +74,10 @@ artifacts/
 
 *.nsys-rep
 *.ncu-rep
+
+# -------------------------
+# Docs
+# -------------------------
+
+docs/.venv-docs/
+docs/_build/
