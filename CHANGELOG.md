@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-11-29
+
 ### Added
 
 - Documentation on Read the Docs at https://serron.readthedocs.io/: install, usage, tuning, implementation and
@@ -248,7 +250,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - Initial scaffolding: build system, operator registration and stubs for the planned alpha feature set (#1, #2).
 
-[Unreleased]: https://github.com/vhrabar/serron/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/vhrabar/serron/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/vhrabar/serron/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/vhrabar/serron/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/vhrabar/serron/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/vhrabar/serron/compare/v0.5.0...v0.5.1
