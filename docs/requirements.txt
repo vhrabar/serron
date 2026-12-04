@@ -2,7 +2,7 @@
 # and the compiled kernels are only loaded on the first op call.
 --extra-index-url https://download.pytorch.org/whl/cpu
 torch>=2.13
-sphinx>=8
+sphinx>=9.2.0
 furo
 myst-parser
 sphinx-copybutton
