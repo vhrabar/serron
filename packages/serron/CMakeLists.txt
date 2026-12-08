@@ -12,8 +12,9 @@ if(NOT DEFINED CMAKE_CUDA_COMPILER)
 endif()
 
 # CXX is always enabled; CUDA only when the backend is requested.
-project(morphottention LANGUAGES CXX)
+project(serron LANGUAGES CXX)
 
+# host: 23
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
@@ -44,10 +45,13 @@ if(SERRON_CUDA)
     endif()
 
     enable_language(CUDA)
-    #  20 device
+    # device: 20
     set(CMAKE_CUDA_STANDARD 20)
     set(CMAKE_CUDA_STANDARD_REQUIRED ON)
     set(CMAKE_CUDA_SEPARABLE_COMPILATION OFF)
+    set(SERRON_CUDA_NVCC_THREADS 1 CACHE STRING "nvcc --threads (per-.cu arch parallelism)")
+    # -lineinfo on Debug; full device debug (-G) only when explicitly sanitizing.
+    option(CUDA_SANITIZE "Build device code with -G for compute-sanitizer" OFF)
     message(STATUS "serron: building with CUDA backend (arch ${CMAKE_CUDA_ARCHITECTURES})")
 else()
     message(STATUS "serron: building C++ only (no CUDA backend)")
@@ -65,36 +69,26 @@ if(NOT EXISTS "${TORCH_LIB_DIR}")
     message(FATAL_ERROR "Could not locate torch lib dir at: ${TORCH_LIB_DIR}")
 endif()
 
-set(TORCH_INCLUDE_DIRS
-        "${TORCH_INSTALL_PREFIX}/include"
-        "${TORCH_INSTALL_PREFIX}/include/torch/csrc/api/include")
+set(TORCH_INCLUDE_DIRS "${TORCH_INSTALL_PREFIX}/include")
 find_library(SERRON_TORCH_CPU_LIBRARY torch_cpu PATHS "${TORCH_LIB_DIR}" NO_DEFAULT_PATH REQUIRED)
 
 if(SERRON_CUDA)
     find_package(CUDAToolkit REQUIRED)
 endif()
 
-
 set(SERRON_ROCM_ROOT "" CACHE PATH "ROCm install path; else ROCM_PATH, HIP_PATH or /opt/rocm")
 if(SERRON_ROCM_ROOT)
-    find_program(_serron_hipcc_probe hipcc HINTS "${SERRON_ROCM_ROOT}/bin" NO_DEFAULT_PATH)
+    find_program(SERRON_HIPCC hipcc HINTS "${SERRON_ROCM_ROOT}/bin" NO_DEFAULT_PATH)
 else()
-    find_program(_serron_hipcc_probe hipcc HINTS ENV ROCM_PATH ENV HIP_PATH PATH_SUFFIXES bin)
+    find_program(SERRON_HIPCC hipcc HINTS ENV ROCM_PATH ENV HIP_PATH PATHS /opt/rocm PATH_SUFFIXES bin)
 endif()
-if(_serron_hipcc_probe AND UNIX)
+if(SERRON_HIPCC AND UNIX)
     set(_serron_rocm_default ON)
 else()
     set(_serron_rocm_default OFF)
 endif()
-unset(_serron_hipcc_probe CACHE)
 option(SERRON_ROCM "Build the ROCm backend (requires hipcc)" ${_serron_rocm_default})
 if(SERRON_ROCM)
-    # The compiler decides release: its install root also supplies the headers and device libraries.
-    if(SERRON_ROCM_ROOT)
-        find_program(SERRON_HIPCC hipcc HINTS "${SERRON_ROCM_ROOT}/bin" NO_DEFAULT_PATH)
-    else()
-        find_program(SERRON_HIPCC hipcc HINTS ENV ROCM_PATH ENV HIP_PATH PATHS /opt/rocm PATH_SUFFIXES bin)
-    endif()
     if(NOT SERRON_HIPCC)
         message(FATAL_ERROR "serron: SERRON_ROCM is ON but hipcc was not found.")
     endif()
@@ -139,32 +133,21 @@ if(SERRON_ROCM)
 else()
     set(SERRON_WITH_ROCM_PY False)
 endif()
-# Restrict the extension to the torch stable ABI
-option(SERRON_STABLE_ABI "Build against the torch stable ABI only" ON)
-
-# Lowest torch release the stable ABI is targeted at
+# The extension uses only the torch stable ABI, so it loads on this torch release and every later one
 set(SERRON_TORCH_TARGET "2.13" CACHE STRING "Minimum torch version to target, major.minor")
 
-if(SERRON_STABLE_ABI)
-    # TORCH_TARGET_VERSION is (major << 56) | (minor << 48);
-    string(REPLACE "." ";" _serron_target_parts "${SERRON_TORCH_TARGET}")
-    list(LENGTH _serron_target_parts _serron_target_len)
-    if(_serron_target_len LESS 2)
-        message(FATAL_ERROR "SERRON_TORCH_TARGET must be major.minor, got '${SERRON_TORCH_TARGET}'")
-    endif()
-    list(GET _serron_target_parts 0 _serron_target_major)
-    list(GET _serron_target_parts 1 _serron_target_minor)
-    math(EXPR SERRON_TORCH_TARGET_HEX
-            "(${_serron_target_major} << 56) | (${_serron_target_minor} << 48)" OUTPUT_FORMAT HEXADECIMAL)
-    message(STATUS "serron: stable ABI only, targeting torch ${SERRON_TORCH_TARGET} "
-            "(TORCH_TARGET_VERSION=${SERRON_TORCH_TARGET_HEX}ULL)")
+# TORCH_TARGET_VERSION is (major << 56) | (minor << 48);
+string(REPLACE "." ";" _serron_target_parts "${SERRON_TORCH_TARGET}")
+list(LENGTH _serron_target_parts _serron_target_len)
+if(_serron_target_len LESS 2)
+    message(FATAL_ERROR "SERRON_TORCH_TARGET must be major.minor, got '${SERRON_TORCH_TARGET}'")
 endif()
-
-if(SERRON_STABLE_ABI)
-    set(SERRON_STABLE_ABI_PY True)
-else()
-    set(SERRON_STABLE_ABI_PY False)
-endif()
+list(GET _serron_target_parts 0 _serron_target_major)
+list(GET _serron_target_parts 1 _serron_target_minor)
+math(EXPR SERRON_TORCH_TARGET_HEX
+        "(${_serron_target_major} << 56) | (${_serron_target_minor} << 48)" OUTPUT_FORMAT HEXADECIMAL)
+message(STATUS "serron: stable ABI only, targeting torch ${SERRON_TORCH_TARGET} "
+        "(TORCH_TARGET_VERSION=${SERRON_TORCH_TARGET_HEX}ULL)")
 
 configure_file(cmake/_build_info.py.in "${CMAKE_CURRENT_BINARY_DIR}/_build_info.py" @ONLY)
 
@@ -297,6 +280,7 @@ endif()
 # Headers are listed only so IDEs index them; they are not compiled on their own.
 set(_serron_headers
         csrc/ops.h
+        csrc/morph_algorithm.h
         csrc/compat/acc_type.h
         csrc/compat/check.h
         csrc/compat/flatness.h
@@ -310,30 +294,33 @@ set(_serron_headers
 set_source_files_properties(${_serron_headers} PROPERTIES HEADER_FILE_ONLY TRUE)
 target_sources(_C PRIVATE ${_serron_headers})
 
+set(_serron_gpu_headers
+        csrc/compat/atomic.cuh
+        csrc/gpu/utils/backend.h
+        csrc/gpu/utils/border_mode.h
+        csrc/gpu/utils/boundaries.cuh
+        csrc/gpu/utils/declarations.h
+        csrc/gpu/utils/device_runtime.h
+        csrc/gpu/utils/launch.h
+        csrc/gpu/utils/shuffle.cuh
+        csrc/gpu/utils/smem.h
+        csrc/gpu/morphology/algorithm.h
+        csrc/gpu/morphology/arg_tap.h
+        csrc/gpu/morphology/entry_points.h
+        csrc/gpu/morphology/enums.h
+        csrc/gpu/morphology/kernel_tables.h
+        csrc/gpu/morphology/ops_policy.cuh
+        csrc/gpu/morphology/scan.cuh
+        csrc/gpu/morphology/separable.h
+        csrc/gpu/morphology/thresholds.h
+)
+
 if(SERRON_CUDA)
     set(_serron_cuda_headers
-            csrc/compat/atomic.cuh
-            csrc/gpu/utils/border_mode.h
-            csrc/gpu/utils/boundaries.cuh
-            csrc/gpu/utils/declarations.h
+            ${_serron_gpu_headers}
             csrc/cuda/utils/device_runtime.h
             csrc/cuda/utils/driver.h
             csrc/cuda/utils/shuffle.cuh
-            csrc/gpu/utils/backend.h
-            csrc/gpu/utils/device_runtime.h
-            csrc/gpu/utils/launch.h
-            csrc/gpu/utils/shuffle.cuh
-            csrc/gpu/utils/smem.h
-            csrc/rocm/utils/device_runtime.hip.h
-            csrc/rocm/utils/runtime.hip.h
-            csrc/rocm/utils/shuffle.hip.h
-            csrc/gpu/morphology/arg_tap.h
-            csrc/gpu/morphology/entry_points.h
-            csrc/gpu/morphology/enums.h
-            csrc/gpu/morphology/kernel_tables.h
-            csrc/gpu/morphology/ops_policy.cuh
-            csrc/gpu/morphology/scan.cuh
-            csrc/gpu/morphology/separable.h
     )
     set_source_files_properties(${_serron_cuda_headers} PROPERTIES HEADER_FILE_ONLY TRUE)
     target_sources(_C_cuda PRIVATE ${_serron_cuda_headers})
@@ -341,21 +328,15 @@ endif()
 
 if(SERRON_ROCM)
     set(_serron_rocm_headers
-            csrc/gpu/utils/backend.h
-            csrc/gpu/utils/launch.h
-            csrc/gpu/utils/smem.h
+            ${_serron_gpu_headers}
+            csrc/rocm/utils/device_runtime.hip.h
             csrc/rocm/utils/images.h
             csrc/rocm/utils/runtime.hip.h
+            csrc/rocm/utils/shuffle.hip.h
     )
     set_source_files_properties(${_serron_rocm_headers} PROPERTIES HEADER_FILE_ONLY TRUE)
     target_sources(_C_rocm PRIVATE ${_serron_rocm_headers})
 endif()
-
-set(SERRON_CUDA_NVCC_THREADS 1 CACHE STRING "nvcc --threads (per-.cu arch parallelism)")
-
-# -lineinfo on Debug; full device debug (-G) only when explicitly sanitizing.
-option(CUDA_SANITIZE "Build device code with -G for compute-sanitizer" OFF)
-
 
 foreach(_target IN LISTS _serron_compiled_targets)
     # The nvcc flags torch's CMake config used to add to CMAKE_CUDA_FLAGS; the torch headers need relaxed constexpr.
@@ -368,12 +349,10 @@ foreach(_target IN LISTS _serron_compiled_targets)
             $<$<AND:$<COMPILE_LANG_AND_ID:CUDA,NVIDIA>,$<CONFIG:Debug>,$<BOOL:${CUDA_SANITIZE}>>:-G>
     )
 
-    if(SERRON_STABLE_ABI)
-        target_compile_definitions(${_target} PRIVATE
-                TORCH_STABLE_ONLY
-                TORCH_TARGET_VERSION=${SERRON_TORCH_TARGET_HEX}ULL
-        )
-    endif()
+    target_compile_definitions(${_target} PRIVATE
+            TORCH_STABLE_ONLY
+            TORCH_TARGET_VERSION=${SERRON_TORCH_TARGET_HEX}ULL
+    )
 
     if(MSVC)
         target_compile_options(${_target} PRIVATE
