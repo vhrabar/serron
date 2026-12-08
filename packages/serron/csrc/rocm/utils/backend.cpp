@@ -6,6 +6,7 @@
 
 #include <compat/check.h>
 
+#include <array>
 #include <cstdint>
 #include <cstdlib>
 #include <exception>
@@ -169,6 +170,25 @@ size_t smem_budget() {
         cached[device] = static_cast<size_t>(bytes);
     }
     return cached[device];
+}
+
+Dim3 max_grid() {
+    const rocm::Runtime& hip = rocm::runtime();
+    int device = 0;
+    rocm::check_hip(hip.hipGetDevice(&device), "hipGetDevice");
+    static std::array<std::array<unsigned int, 3>, kMaxDevices> cached{};
+    SERRON_CHECK(device >= 0 && device < kMaxDevices, "serron: device index ", device, " out of range");
+    auto& limit = cached[device];
+    if (limit[0] == 0) {
+        constexpr std::array<hipDeviceAttribute_t, 3> attributes = {
+            hipDeviceAttributeMaxGridDimX, hipDeviceAttributeMaxGridDimY, hipDeviceAttributeMaxGridDimZ};
+        for (size_t axis = 0; axis < attributes.size(); ++axis) {
+            int value = 0;
+            rocm::check_hip(hip.hipDeviceGetAttribute(&value, attributes[axis], device), "grid-size attribute query");
+            limit[axis] = static_cast<unsigned int>(value);
+        }
+    }
+    return {limit[0], limit[1], limit[2]};
 }
 
 bool set_max_dynamic_smem(KernelHandle /*kernel*/, const size_t bytes) {

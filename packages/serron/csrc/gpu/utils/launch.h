@@ -3,8 +3,11 @@
 
 #include <gpu/utils/backend.h>
 
+#include <compat/check.h>
 #include <torch/csrc/stable/accelerator.h>
 
+#include <algorithm>
+#include <cstdint>
 #include <type_traits>
 
 namespace serron {
@@ -52,6 +55,21 @@ void launch_kernel(const Kernel<void(Params...)> kernel, const Dim3 grid, const 
                    const Stream stream, std::type_identity_t<Params>... args) {
     void* arg_ptrs[] = {static_cast<void*>(&args)...};
     launch_kernel_raw(kernel.handle, grid, block, smem, stream, arg_ptrs);
+}
+
+/**
+ * A grid of @p x by @p y by @p z blocks, with @c y and @c z capped at what the current device allows.
+ *
+ * The kernels launched on such a grid loop over the rest of @c y and @c z in steps of @c gridDim.y and @c gridDim.z
+ *
+ * @throws std::runtime_error  if @p x is over the device's limit.
+ */
+inline Dim3 fit_grid(const int64_t x, const int64_t y, const int64_t z) {
+    const Dim3 limit = max_grid();
+    SERRON_CHECK(x <= static_cast<int64_t>(limit.x), "serron: the launch needs ", x,
+                 " blocks along x, more than the device allows (", limit.x, ")");
+    return {static_cast<unsigned int>(x), static_cast<unsigned int>(std::min<int64_t>(y, limit.y)),
+            static_cast<unsigned int>(std::min<int64_t>(z, limit.z))};
 }
 
 /// The stream torch is currently using on @p device_index.

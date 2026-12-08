@@ -81,6 +81,9 @@ void launch_kernel_raw(KernelHandle kernel, Dim3 grid, Dim3 block, size_t smem, 
 /// Dynamic shared memory, in bytes, that one block can be given on the current device.
 size_t smem_budget();
 
+/// The most blocks a launch's grid can have along each dimension on the current device.
+Dim3 max_grid();
+
 /**
  * Raises @p kernel's dynamic shared-memory ceiling on the current device to @p bytes.
  *
