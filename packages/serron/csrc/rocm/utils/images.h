@@ -23,7 +23,10 @@ struct EmbeddedImage {
 };
 
 /**
- * Every image built for @p file: one per architecture in SERRON_ROCM_ARCHS, then the portable one.
+ * Every image built for @p file:
+ * one per architecture in SERRON_ROCM_ARCHS,
+ * one per family target in SERRON_ROCM_GENERIC_ARCHS,
+ * the portable one (SPIR-V).
  *
  */
 std::span<const EmbeddedImage> embedded_images(KernelFile file);
