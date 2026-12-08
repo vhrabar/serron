@@ -17,16 +17,25 @@ namespace serron {
  * are scattered into: Half and BFloat16 accumulate in float and are converted once at the end. There is no 16-bit
  * overload.
  *
- * On AMD, @c atomicAdd on float compiles to a compare-and-swap loop unless the program is built with
- * @c -munsafe-fp-atomics, which emits the hardware instruction but is only correct on coarse-grained memory (what
- * torch allocates). It is left at the compiler default until the backward pass has been measured on an MI300X.
+ * On AMD, @c atomicAdd has to work on fine-grained memory too, so where the hardware add does not (e.g. gfx90a,
+ * gfx1100) it compiles to a compare-and-swap loop. @c unsafeAtomicAdd only has to work on coarse-grained memory, which
+ * is what torch allocates, so it uses the hardware add wherever there is one, and that add may flush denormals. Where
+ * there is none (double on gfx11 and gfx12, both types on gfx103x) it is still the loop.
  */
 __device__ __forceinline__ void atomic_add(float* address, const float val) {
+#if defined(__HIP__)
+    unsafeAtomicAdd(address, val);
+#else
     atomicAdd(address, val);
+#endif
 }
 
 __device__ __forceinline__ void atomic_add(double* address, const double val) {
+#if defined(__HIP__)
+    unsafeAtomicAdd(address, val);
+#else
     atomicAdd(address, val);
+#endif
 }
 
 } // namespace serron
