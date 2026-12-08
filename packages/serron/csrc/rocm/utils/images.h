@@ -32,8 +32,11 @@ struct EmbeddedImage {
 std::span<const EmbeddedImage> embedded_images(KernelFile file);
 
 /**
- * The target of the image @c kernel_library loads for @p file: the GPU's architecture, or "amdgcnspirv" for the
- * portable image. It loads nothing, and answers the same for the life of the process.
+ * The target of the image @c kernel_library loads for @p file:
+ * the GPU's architecture,
+ * its family's generic target,
+ * "amdgcnspirv" for the portable image.
+ * It loads nothing, and answers the same for the life of the process.
  *
  *
  * @throws std::runtime_error  if there is no GPU or no image fits.

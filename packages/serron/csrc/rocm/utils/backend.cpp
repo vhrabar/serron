@@ -6,12 +6,15 @@
 
 #include <compat/check.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdlib>
 #include <exception>
+#include <ranges>
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace serron {
 
@@ -20,6 +23,41 @@ namespace {
 constexpr int kMaxDevices = 64;
 
 constexpr std::string_view kPortableTarget = "amdgcnspirv";
+
+/// LLVM's generic targets and the architectures each runs on
+struct Family {
+    std::string_view target;
+    std::string_view members;
+};
+
+constexpr Family kFamilies[] = {
+    {.target = "gfx9-generic", .members = "gfx900 gfx902 gfx904 gfx906 gfx909 gfx90c"},
+    {.target = "gfx9-4-generic", .members = "gfx942 gfx950"},
+    {.target = "gfx10-1-generic", .members = "gfx1010 gfx1011 gfx1012 gfx1013"},
+    {.target = "gfx10-3-generic", .members = "gfx1030 gfx1031 gfx1032 gfx1033 gfx1034 gfx1035 gfx1036"},
+    {.target = "gfx11-generic", .members = "gfx1100 gfx1101 gfx1102 gfx1103 gfx1150 gfx1151 gfx1152 gfx1153 gfx1154"},
+    {.target = "gfx11-7-generic", .members = "gfx1170 gfx1171 gfx1172"},
+    {.target = "gfx12-generic", .members = "gfx1200 gfx1201"},
+    {.target = "gfx12-5-generic", .members = "gfx1250 gfx1251"},
+    {.target = "gfx13-generic", .members = "gfx1310"},
+};
+
+/// The generic target whose code object runs on @p architecture, or empty if LLVM has none for it.
+std::string_view family_target(const std::string_view architecture) {
+    for (const auto& [target, members] : kFamilies) {
+        for (const auto member : std::views::split(members, ' ')) {
+            if (std::string_view(member.begin(), member.end()) == architecture) {
+                return target;
+            }
+        }
+    }
+    return {};
+}
+
+/// Whether the image built for @p target runs on a GPU of @p architecture.
+bool runs_on(const std::string_view target, const std::string_view architecture) {
+    return target == kPortableTarget || target == architecture || target == family_target(architecture);
+}
 
 /// The architecture of device @p index without its feature flags
 std::string device_architecture(const rocm::Runtime& hip, const int index) {
@@ -56,26 +94,31 @@ Choice choose_image(const KernelFile file) {
     rocm::check_hip(hip.hipGetDeviceCount(&count), "hipGetDeviceCount");
     SERRON_CHECK(count > 0, "serron: no AMD GPU is visible");
 
-    const std::string architecture = device_architecture(hip, 0);
-    bool all_alike = true;
-    for (int device = 1; device < count && all_alike; ++device) {
-        all_alike = device_architecture(hip, device) == architecture;
+    std::vector<std::string> architectures;
+    for (int device = 0; device < count; ++device) {
+        architectures.push_back(device_architecture(hip, device));
     }
+    const std::string& architecture = architectures.front();
 
+    // The GPU's own code object, then its family's, then the portable image. One image serves every device, so the
+    // first that is embedded and runs on all of them wins.
+    const bool portable_only = force_portable();
     const std::span<const rocm::EmbeddedImage> images = rocm::embedded_images(file);
-    const rocm::EmbeddedImage* portable = nullptr;
-    const rocm::EmbeddedImage* native = nullptr;
-    for (const rocm::EmbeddedImage& image : images) {
-        if (std::string_view(image.target) == kPortableTarget) {
-            portable = &image;
-        } else if (image.target == architecture) {
-            native = &image;
+    for (const std::string_view target :
+         {std::string_view(architecture), family_target(architecture), kPortableTarget}) {
+        if (target.empty() || (portable_only && target != kPortableTarget)) {
+            continue;
+        }
+        const auto image = std::ranges::find(
+            images, target, [](const rocm::EmbeddedImage& each) { return std::string_view(each.target); });
+        const bool runs_everywhere =
+            std::ranges::all_of(architectures, [&](const std::string& other) { return runs_on(target, other); });
+        if (image != images.end() && runs_everywhere) {
+            return {&*image, architecture};
         }
     }
-    const bool use_native = native != nullptr && all_alike && !force_portable();
-    const rocm::EmbeddedImage* image = use_native ? native : portable;
-    SERRON_CHECK(image != nullptr, "serron: this build has no ROCm kernel image for ", architecture);
-    return {image, architecture};
+    SERRON_CHECK(false, "serron: this build has no ROCm kernel image for ", architecture);
+    return {};
 }
 
 /// The choice for @p file, made on first use and kept.
