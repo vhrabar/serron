@@ -21,6 +21,7 @@ on:
       - 'uv.lock'
   pull_request:
     branches: [dev, main]
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'packages/serron/csrc/**'
       - 'packages/serron/cmake/**'
@@ -41,6 +42,7 @@ concurrency:
 jobs:
   cuda-build:
     name: cuda-build (CUDA ${{ matrix.cuda }}, ${{ matrix.torch }})
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -137,6 +139,7 @@ jobs:
 
   cuda-build-windows:
     name: cuda-build-windows (CUDA ${{ matrix.cuda }}, ${{ matrix.torch }})
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -181,6 +184,7 @@ jobs:
 
   cuda-build-windows-arm64:
     name: cuda-build-windows-arm64 (CUDA 13.4, cu134-win-arm64)
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: windows-11-arm
     steps:
       - name: Checkout repository
