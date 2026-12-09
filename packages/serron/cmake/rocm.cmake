@@ -38,6 +38,7 @@ add_library(_C_rocm SHARED
         csrc/gpu/morphology/operators.cpp
         csrc/gpu/morphology/backward.cpp
         csrc/gpu/morphology/dispatch_info.cpp
+        csrc/rocm/bindings.cpp
         csrc/rocm/utils/backend.cpp
         csrc/rocm/utils/runtime.cpp
 )

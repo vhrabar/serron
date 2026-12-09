@@ -20,6 +20,7 @@ __all__ = [
     "feasible_algorithms",
     "get_separable_min_k",
     "heuristic_algorithm",
+    "selected_image_target",
     "set_separable_min_k",
 ]
 
@@ -97,6 +98,28 @@ def set_separable_min_k(like: torch.Tensor, min_k: int, *, backward: bool = Fals
     :returns: the threshold in effect afterwards, which ``SERRON_SEPARABLE_MIN_K`` overrides when set.
     """
     result: int = ops.set_separable_min_k(like, backward, min_k)
+    return result
+
+
+def selected_image_target(device: torch.device | int | None = None, *, backward: bool = False) -> str | None:
+    """
+    The kernel image the ROCm backend loads:
+    * the GPU's architecture,
+    * its family's generic target,
+    * or ``"amdgcnspirv"`` for the portable SPIR-V image.
+
+    Asking loads nothing. ``SERRON_ROCM_FORCE_SPIRV=1`` makes it the portable image.
+
+    :param device: GPU device, the current one when ``None``.
+    :param backward: whether to ask about the backward kernels instead of the forward ones.
+    :returns: the image's target, or ``None`` if torch is not built for ROCm.
+    :raises RuntimeError: if there is no GPU, or this build has no image for it.
+    """
+    backend = _gpu_backend()
+    if backend is None or backend[0] != "rocm":
+        return None
+    like = torch.empty(0, device="cuda" if device is None else device)
+    result: str = ops.selected_image_target(like, backward)
     return result
 
 
