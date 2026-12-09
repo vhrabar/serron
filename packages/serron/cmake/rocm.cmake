@@ -29,7 +29,9 @@ set(SERRON_HIPCC_FLAGS "--rocm-path=${SERRON_HIPCC_ROOT}")
 if(SERRON_ROCM_DEVICE_LIBS)
     list(APPEND SERRON_HIPCC_FLAGS "--rocm-device-lib-path=${SERRON_ROCM_DEVICE_LIBS}")
 endif()
-message(STATUS "serron: ROCm kernel images built by ${SERRON_HIPCC} (${_serron_hipcc_version}) for ${SERRON_ROCM_ARCHS}, ${SERRON_ROCM_GENERIC_ARCHS} and AMD GCN SPIR-V")
+set(_serron_image_summary ${SERRON_ROCM_ARCHS} ${SERRON_ROCM_GENERIC_ARCHS} "AMD GCN SPIR-V")
+list(JOIN _serron_image_summary ", " _serron_image_summary)
+message(STATUS "serron: ROCm kernel images built by ${SERRON_HIPCC} (${_serron_hipcc_version}) for ${_serron_image_summary}")
 
 add_library(_C_rocm SHARED
         csrc/gpu/bindings.cpp
