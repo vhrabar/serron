@@ -17,7 +17,7 @@ namespace {
 /// Target of the image the forward or backward kernels load on @p like's GPU; see @ref selected_image_target.
 std::string selected_image_target_op(const torch::stable::Tensor& like, const bool backward) {
     SERRON_CHECK(like.is_cuda(), "serron::selected_image_target: like must be a CUDA tensor");
-    return selected_image_target(backward ? KernelFile::kBackward : KernelFile::kForward);
+    return selected_image_target(backward ? KernelFile::kBackward : KernelFile::kForward, like.get_device_index());
 }
 
 } // namespace

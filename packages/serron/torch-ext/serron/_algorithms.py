@@ -103,12 +103,13 @@ def set_separable_min_k(like: torch.Tensor, min_k: int, *, backward: bool = Fals
 
 def selected_image_target(device: torch.device | int | None = None, *, backward: bool = False) -> str | None:
     """
-    The kernel image the ROCm backend loads:
+    The kernel image the ROCm backend loads on ``device``:
     * the GPU's architecture,
     * its family's generic target,
     * or ``"amdgcnspirv"`` for the portable SPIR-V image.
 
-    Asking loads nothing. ``SERRON_ROCM_FORCE_SPIRV=1`` makes it the portable image.
+    Each GPU gets its own, so on a node with mixed GPUs the answer depends on the device. Asking loads nothing.
+    ``SERRON_ROCM_FORCE_SPIRV=1`` makes it the portable image.
 
     :param device: GPU device, the current one when ``None``.
     :param backward: whether to ask about the backward kernels instead of the forward ones.

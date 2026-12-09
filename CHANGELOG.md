@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - The CMake build is split in three: `CMakeLists.txt` finds the compilers and holds the `SERRON_CUDA` and `SERRON_ROCM` switches, and `cmake/cuda.cmake` and `cmake/rocm.cmake` build each backend. The build commands and the CPU and CUDA libraries are unchanged.
 - The ROCm kernel images and the tables that list them are built by an assembly file, `csrc/rocm/utils/kernel_images.S`, instead of a C++ file that CMake generated. The embedded images are unchanged.
+- Each AMD GPU loads the kernel image for its own architecture, and its own copy of the kernels, the first time an op runs on it. A machine with different AMD GPUs used to load the portable SPIR-V image on all of them (#107).
 
 ### Removed
 
