@@ -6,6 +6,9 @@ endif()
 # ROCm kernels are built for common archs + portable AMD GCN SPIR-V
 set(SERRON_ROCM_ARCHS "gfx90a;gfx942;gfx950;gfx1100;gfx1201" CACHE STRING
         "GPU architectures to build native ROCm kernel images for; the portable image covers the rest")
+# One code object per GPU family, for the architectures that have no native image
+set(SERRON_ROCM_GENERIC_ARCHS "gfx10-3-generic;gfx11-generic;gfx12-generic" CACHE STRING
+        "Generic family targets to build ROCm kernel images for, between the native and the portable image")
 get_filename_component(_serron_hipcc_real "${SERRON_HIPCC}" REALPATH)
 get_filename_component(_serron_hipcc_bin "${_serron_hipcc_real}" DIRECTORY)
 get_filename_component(_serron_hipcc_prefix "${_serron_hipcc_bin}" DIRECTORY)
@@ -26,13 +29,16 @@ set(SERRON_HIPCC_FLAGS "--rocm-path=${SERRON_HIPCC_ROOT}")
 if(SERRON_ROCM_DEVICE_LIBS)
     list(APPEND SERRON_HIPCC_FLAGS "--rocm-device-lib-path=${SERRON_ROCM_DEVICE_LIBS}")
 endif()
-message(STATUS "serron: ROCm kernel images built by ${SERRON_HIPCC} (${_serron_hipcc_version}) for ${SERRON_ROCM_ARCHS} and AMD GCN SPIR-V")
+set(_serron_image_summary ${SERRON_ROCM_ARCHS} ${SERRON_ROCM_GENERIC_ARCHS} "AMD GCN SPIR-V")
+list(JOIN _serron_image_summary ", " _serron_image_summary)
+message(STATUS "serron: ROCm kernel images built by ${SERRON_HIPCC} (${_serron_hipcc_version}) for ${_serron_image_summary}")
 
 add_library(_C_rocm SHARED
         csrc/gpu/bindings.cpp
         csrc/gpu/morphology/operators.cpp
         csrc/gpu/morphology/backward.cpp
         csrc/gpu/morphology/dispatch_info.cpp
+        csrc/rocm/bindings.cpp
         csrc/rocm/utils/backend.cpp
         csrc/rocm/utils/runtime.cpp
 )
@@ -40,8 +46,8 @@ target_include_directories(_C_rocm PRIVATE "${SERRON_HIP_INCLUDE_DIR}")
 serron_compile_settings(_C_rocm)
 target_link_libraries(_C_rocm PRIVATE "${SERRON_TORCH_CPU_LIBRARY}" ${CMAKE_DL_LIBS})
 
-# One code object per architecture and one portable image per kernel file
-set(_serron_image_targets ${SERRON_ROCM_ARCHS} amdgcnspirv)
+# Per kernel file: one code object per architecture, one per GPU family and one portable image
+set(_serron_image_targets ${SERRON_ROCM_ARCHS} ${SERRON_ROCM_GENERIC_ARCHS} amdgcnspirv)
 set(_serron_image_dir "${CMAKE_CURRENT_BINARY_DIR}/rocm_images")
 set(_serron_image_includes "-I${CMAKE_CURRENT_SOURCE_DIR}/csrc" "-I${CMAKE_CURRENT_SOURCE_DIR}/csrc/compat")
 foreach(_dir IN LISTS TORCH_INCLUDE_DIRS)

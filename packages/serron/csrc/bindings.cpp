@@ -17,6 +17,9 @@ TORCH_LIBRARY_EXPAND(TORCH_EXTENSION_NAME, ops) {
     ops.def("heuristic_algo(Tensor input, Tensor kernel, bool? flat=None, bool backward=False) -> int");
     ops.def("set_separable_min_k(Tensor like, bool backward, int min_k) -> int");
     ops.def("get_separable_min_k(Tensor like, bool backward) -> int");
+
+    // The kernel image the ROCm backend loads on like's GPU. ROCm only.
+    ops.def("selected_image_target(Tensor like, bool backward=False) -> str");
 }
 
 // CPU implementation

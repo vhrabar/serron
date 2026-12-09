@@ -4,7 +4,6 @@
 #include <dlfcn.h>
 
 #include <fstream>
-#include <mutex>
 #include <string>
 
 namespace serron::rocm {
@@ -76,15 +75,9 @@ Runtime load_runtime() {
 } // namespace
 
 const Runtime& runtime() {
-    static std::mutex mutex;
-    static Runtime loaded;
-    static bool ready = false;
-
-    const std::lock_guard<std::mutex> lock(mutex);
-    if (!ready) {
-        loaded = load_runtime();
-        ready = true;
-    }
+    // Initialised once, under the lock C++ puts around a static's first initialisation only. If load_runtime throws,
+    // the static stays uninitialised and the next call tries again.
+    static const Runtime loaded = load_runtime();
     return loaded;
 }
 
