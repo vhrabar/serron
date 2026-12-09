@@ -26,6 +26,7 @@ _OPS = (
     "heuristic_algo",
     "set_separable_min_k",
     "get_separable_min_k",
+    "selected_image_target",
 )
 
 
