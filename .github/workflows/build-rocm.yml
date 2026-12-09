@@ -8,7 +8,8 @@ on:
   push:
     branches: [dev, main]
     paths:
-      - 'csrc/**'
+      - 'packages/serron/csrc/**'
+      - 'packages/serron/cmake/**'
       - '**/*.cu'
       - '**/*.cuh'
       - '**/*.hip.h'
@@ -23,8 +24,10 @@ on:
       - 'uv.lock'
   pull_request:
     branches: [dev, main]
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
-      - 'csrc/**'
+      - 'packages/serron/csrc/**'
+      - 'packages/serron/cmake/**'
       - '**/*.cu'
       - '**/*.cuh'
       - '**/*.hip.h'
@@ -50,6 +53,7 @@ env:
 jobs:
   rocm-build:
     name: rocm-build (ROCm 10.0, ${{ matrix.torch }})
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
