@@ -34,6 +34,9 @@ STABLE_TORCH_LIBRARY_IMPL_EXPAND(TORCH_EXTENSION_NAME, CUDA, ops) {
     ops.impl("heuristic_algo", TORCH_BOX(&serron::heuristic_algo));
     ops.impl("set_separable_min_k", TORCH_BOX(&serron::set_separable_min_k_op));
     ops.impl("get_separable_min_k", TORCH_BOX(&serron::get_separable_min_k_op));
+#if defined(ROCM_KERNEL)
+    ops.impl("selected_image_target", TORCH_BOX(&serron::selected_image_target_op));
+#endif
 }
 
 #else
