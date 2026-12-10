@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-10
+
 ### Added
 
 - AMD GPUs without a native kernel image load their family's generic image (`gfx10-3-generic`, `gfx11-generic`, `gfx12-generic`) instead of compiling the portable SPIR-V one. Radeon RX 6000, 7000 and 9000 cards and Ryzen APU graphics outside the five native architectures skip the SPIR-V compile, which takes about a second per kernel file the first time on a machine. `SERRON_ROCM_GENERIC_ARCHS` sets the family targets; the default adds about 170 KiB to the wheel (#104).
@@ -274,7 +276,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - Initial scaffolding: build system, operator registration and stubs for the planned alpha feature set (#1, #2).
 
-[Unreleased]: https://github.com/vhrabar/serron/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/vhrabar/serron/compare/v0.6.2...HEAD
+[0.6.2]: https://github.com/vhrabar/serron/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/vhrabar/serron/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/vhrabar/serron/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/vhrabar/serron/compare/v0.5.1...v0.5.2
