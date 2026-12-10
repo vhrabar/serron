@@ -21,6 +21,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - The `SERRON_STABLE_ABI` CMake option. serron is only built against the torch stable ABI, as the wheels already were, so `-DSERRON_STABLE_ABI=OFF` no longer builds against the full torch C++ API; CMake ignores it with an unused-variable warning.
 
+### Fixed
+
+- Inputs with more than 65535 images (`N*C`), or with images more than 65535 pixels high or wide, run with every algorithm. The tiled and separable kernels put the images, and the rows or columns of an image, on the launch grid's y and z, which CUDA caps at 65535, so on NVIDIA GPUs the launch failed with `invalid argument`. A grid over the device's limit is now split into launches the device accepts; inputs under the limit launch one grid, as before (#106).
+
 ## [0.6.1] - 2026-11-29
 
 ### Added

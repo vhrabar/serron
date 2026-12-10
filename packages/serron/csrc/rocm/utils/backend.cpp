@@ -289,6 +289,27 @@ size_t smem_budget() {
     return cached[device];
 }
 
+Dim3 max_grid() {
+    const rocm::Runtime& hip = rocm::runtime();
+    const int device = current_device();
+    // Read once per device. Another thread sees the three limits only once all are stored; if a query throws, the next
+    // call tries again.
+    static std::array<std::once_flag, kMaxDevices> once;
+    static std::array<Dim3, kMaxDevices> cached;
+    std::call_once(once[device], [&hip, device] {
+        constexpr std::array<hipDeviceAttribute_t, 3> attributes = {
+            hipDeviceAttributeMaxGridDimX, hipDeviceAttributeMaxGridDimY, hipDeviceAttributeMaxGridDimZ};
+        std::array<unsigned int, 3> limit{};
+        for (size_t axis = 0; axis < attributes.size(); ++axis) {
+            int value = 0;
+            rocm::check_hip(hip.hipDeviceGetAttribute(&value, attributes[axis], device), "grid-size attribute query");
+            limit[axis] = static_cast<unsigned int>(value);
+        }
+        cached[device] = {limit[0], limit[1], limit[2]};
+    });
+    return cached[device];
+}
+
 bool set_max_dynamic_smem(KernelHandle /*kernel*/, const size_t bytes) {
     // A launch can ask for dynamic shared memory up to the device limit with nothing to opt in to.
     return bytes <= smem_budget();

@@ -79,16 +79,12 @@ bool launch_morphology_separable(const ForwardKernels<scalar_t>& kernels, const 
     }
 
     const int64_t out_row = chunks_row * kW - kW + 1;
-    const Dim3 grid_row(static_cast<unsigned int>((W + out_row - 1) / out_row), static_cast<unsigned int>(H),
-                        static_cast<unsigned int>(N * C));
-    launch_kernel(kernels.line_row, grid_row, block, smem_row, stream, input, scratch, N, C, H, W, kW, chunks_row,
-                  border);
+    launch_kernel_split(kernels.line_row, (W + out_row - 1) / out_row, H, N * C, block, smem_row, stream, input,
+                        scratch, N, C, H, W, kW, chunks_row, border);
 
     const int64_t out_col = chunks_col * kH - kH + 1;
-    const Dim3 grid_col(static_cast<unsigned int>((H + out_col - 1) / out_col), static_cast<unsigned int>(W),
-                        static_cast<unsigned int>(N * C));
-    launch_kernel(kernels.line_col, grid_col, block, smem_col, stream, scratch, output, N, C, H, W, kH, chunks_col,
-                  border);
+    launch_kernel_split(kernels.line_col, (H + out_col - 1) / out_col, W, N * C, block, smem_col, stream, scratch,
+                        output, N, C, H, W, kH, chunks_col, border);
     return true;
 }
 
@@ -120,10 +116,8 @@ void launch_morphology(const ForwardKernels<scalar_t>& kernels, const scalar_t* 
         const size_t smem = tiled_smem_bytes(kH, kW, sizeof(scalar_t));
         if (configure_kernel_smem(kernels.tiled, smem)) {
             constexpr Dim3 block(TILE_X, TILE_Y);
-            const Dim3 grid(static_cast<unsigned int>((W + TILE_X - 1) / TILE_X),
-                            static_cast<unsigned int>((H + TILE_Y - 1) / TILE_Y), static_cast<unsigned int>(N * C));
-            launch_kernel(kernels.tiled, grid, block, smem, stream, input, kernel, output, C, H, W, kH, kW,
-                          kernel_channel_stride, border);
+            launch_kernel_split(kernels.tiled, (W + TILE_X - 1) / TILE_X, (H + TILE_Y - 1) / TILE_Y, N * C, block, smem,
+                                stream, input, kernel, output, C, H, W, kH, kW, kernel_channel_stride, border);
             return;
         }
         SERRON_CHECK(may_fall_back, "serron: could not configure shared memory for the tiled kernels");

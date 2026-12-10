@@ -107,8 +107,8 @@ morphology_backward_kernel(const scalar_t* __restrict__ grad_output, const scala
  * per block instead of once per window it lands in. The tap / reduce / tie-break are the ones
  * the winner was chosen with in the first place, so the gradient goes back to that same tap.
  *
- * block = (TILE_X, TILE_Y); grid = (ceil(W/TILE_X), ceil(H/TILE_Y), N*C);
- * smem = (tile_h*tile_w + kH*kW) * sizeof(scalar_t).
+ * block = (TILE_X, TILE_Y); grid = (ceil(W/TILE_X), ceil(H/TILE_Y), N*C), split into launches the device accepts
+ * (@ref launch_kernel_split); smem = (tile_h*tile_w + kH*kW) * sizeof(scalar_t).
  *
  * @tparam scalar_t              Element type; the reduction accumulates in acc_type<scalar_t>.
  * @tparam Op                    Operation policy (@ref ErodeOp or @ref DilateOp).
@@ -125,13 +125,16 @@ morphology_backward_kernel(const scalar_t* __restrict__ grad_output, const scala
  * @param kernel_channel_stride  Per-channel stride into @p kernel / @p grad_kernel, or 0 for a shared SE.
  * @param border                 Boundary mode (@ref BorderMode) for out-of-image reads.
  * @param need_kernel_grad       Whether grad_kernel is wanted; when false its scatter is skipped.
+ * @param block_z0               Grid z index of the launch's first block (@ref launch_kernel_split).
+ * @param block_y0               Grid y index of the launch's first block.
  */
 template <typename scalar_t, typename Op>
 __device__ __forceinline__ void morphology_backward_tiled_kernel(
     const scalar_t* __restrict__ grad_output, const scalar_t* __restrict__ input, const scalar_t* __restrict__ kernel,
     acc_type<scalar_t, true>* __restrict__ grad_input, acc_type<scalar_t, true>* __restrict__ grad_kernel,
     const int64_t C, const int64_t H, const int64_t W, const int64_t kH, const int64_t kW,
-    const int64_t kernel_channel_stride, const BorderMode border, const bool need_kernel_grad) {
+    const int64_t kernel_channel_stride, const BorderMode border, const bool need_kernel_grad,
+    const unsigned int block_z0, const unsigned int block_y0) {
     using acc_t = acc_type<scalar_t, true>;
 
     const int64_t anchor_h = kH / 2;
@@ -143,13 +146,13 @@ __device__ __forceinline__ void morphology_backward_tiled_kernel(
     auto* s_input = reinterpret_cast<scalar_t*>(smem_raw);
     scalar_t* s_kernel = s_input + tile_h * tile_w;
 
-    const int64_t nc = blockIdx.z;
+    const int64_t nc = block_z0 + blockIdx.z;
     const int64_t c = nc % C;
     const scalar_t* input_nc = input + nc * H * W;
     const scalar_t* kernel_c = kernel + c * kernel_channel_stride;
 
     const int64_t out_x0 = static_cast<int64_t>(blockIdx.x) * TILE_X;
-    const int64_t out_y0 = static_cast<int64_t>(blockIdx.y) * TILE_Y;
+    const int64_t out_y0 = static_cast<int64_t>(block_y0 + blockIdx.y) * TILE_Y;
 
     const auto neutral = Op::template neutral<acc_t>();
 
@@ -282,8 +285,8 @@ __device__ __forceinline__ void run_arg_scans(ArgTap<acc_t>* s_forward, ArgTap<a
  * Row pass of the separable backward (van Herk / Gil-Werman): per (input row @c h, output
  * column @c w), the winning tap over @c dj in [0, kW)
  *
- * block = (LINE_TILE); grid = (ceil(W/out_count), H, N*C);
- * smem = @ref line_smem_bytes over @c sizeof(ArgTap<acc_t>).
+ * block = (LINE_TILE); grid = (ceil(W/out_count), H, N*C), split into launches the device accepts
+ * (@ref launch_kernel_split); smem = @ref line_smem_bytes over @c sizeof(ArgTap<acc_t>).
  *
  * @tparam scalar_t     Element type; the reduction accumulates in acc_type<scalar_t>.
  * @tparam Op           Operation policy (@ref ErodeOp or @ref DilateOp).
@@ -295,12 +298,15 @@ __device__ __forceinline__ void run_arg_scans(ArgTap<acc_t>* s_forward, ArgTap<a
  * @param kW            Structuring-element width.
  * @param chunks        Scan windows of @p kW samples per block (@ref line_chunks_per_block).
  * @param border        Boundary mode (@ref BorderMode) for out-of-image reads.
+ * @param block_z0      Grid z index of the launch's first block (@ref launch_kernel_split).
+ * @param block_y0      Grid y index of the launch's first block.
  */
 template <typename scalar_t, typename Op>
 __device__ __forceinline__ void
 morphology_row_argreduce_kernel(const scalar_t* __restrict__ input, scalar_t* __restrict__ row_best_val,
                                 std::int32_t* __restrict__ row_best_dj, const int64_t H, const int64_t W,
-                                const int64_t kW, const int64_t chunks, const BorderMode border) {
+                                const int64_t kW, const int64_t chunks, const BorderMode border,
+                                const unsigned int block_z0, const unsigned int block_y0) {
     using acc_t = acc_type<scalar_t, true>;
 
     const int64_t tile_len = chunks * kW;
@@ -310,8 +316,8 @@ morphology_row_argreduce_kernel(const scalar_t* __restrict__ input, scalar_t* __
     auto* s_forward = reinterpret_cast<ArgTap<acc_t>*>(smem_raw);
     ArgTap<acc_t>* s_backward = s_forward + tile_len;
 
-    const int64_t h = blockIdx.y;
-    const int64_t nc = blockIdx.z;
+    const int64_t h = block_y0 + blockIdx.y;
+    const int64_t nc = block_z0 + blockIdx.z;
     const int64_t plane = nc * H * W;
     const int64_t tile0 = static_cast<int64_t>(blockIdx.x) * out_count;
 
@@ -337,8 +343,8 @@ morphology_row_argreduce_kernel(const scalar_t* __restrict__ input, scalar_t* __
  * row champions over @c di in [0, kH), same lowest-offset tie-break, then scatters the
  * upstream gradient.
  *
- * block = (LINE_TILE); grid = (ceil(H/out_count), W, N*C);
- * smem = @ref line_smem_bytes over @c sizeof(ArgTap<acc_t>).
+ * block = (LINE_TILE); grid = (ceil(H/out_count), W, N*C), split into launches the device accepts
+ * (@ref launch_kernel_split); smem = @ref line_smem_bytes over @c sizeof(ArgTap<acc_t>).
  *
  * @tparam scalar_t              Element type; the reduction accumulates in acc_type<scalar_t>.
  * @tparam Op                    Operation policy (@ref ErodeOp or @ref DilateOp).
@@ -356,6 +362,8 @@ morphology_row_argreduce_kernel(const scalar_t* __restrict__ input, scalar_t* __
  * @param kernel_channel_stride  Per-channel stride into @p grad_kernel (kH*kW), or 0 for a shared SE.
  * @param border                 Boundary mode (@ref BorderMode) for out-of-image reads.
  * @param need_kernel_grad       Whether grad_kernel is wanted; when false its scatter is skipped.
+ * @param block_z0               Grid z index of the launch's first block (@ref launch_kernel_split).
+ * @param block_y0               Grid y index of the launch's first block.
  */
 template <typename scalar_t, typename Op>
 __device__ __forceinline__ void morphology_col_argreduce_kernel(
@@ -363,7 +371,7 @@ __device__ __forceinline__ void morphology_col_argreduce_kernel(
     const scalar_t* __restrict__ grad_output, acc_type<scalar_t, true>* __restrict__ grad_input,
     acc_type<scalar_t, true>* __restrict__ grad_kernel, const int64_t C, const int64_t H, const int64_t W,
     const int64_t kH, const int64_t kW, const int64_t chunks, const int64_t kernel_channel_stride,
-    const BorderMode border, const bool need_kernel_grad) {
+    const BorderMode border, const bool need_kernel_grad, const unsigned int block_z0, const unsigned int block_y0) {
     using acc_t = acc_type<scalar_t, true>;
 
     const int64_t tile_len = chunks * kH;
@@ -375,8 +383,8 @@ __device__ __forceinline__ void morphology_col_argreduce_kernel(
     auto* s_forward = reinterpret_cast<ArgTap<acc_t>*>(smem_raw);
     ArgTap<acc_t>* s_backward = s_forward + tile_len;
 
-    const int64_t w = blockIdx.y;
-    const int64_t nc = blockIdx.z;
+    const int64_t w = block_y0 + blockIdx.y;
+    const int64_t nc = block_z0 + blockIdx.z;
     const int64_t c = nc % C;
     const int64_t plane = nc * H * W;
     const int64_t tile0 = static_cast<int64_t>(blockIdx.x) * out_count;
@@ -434,25 +442,28 @@ __device__ __forceinline__ void morphology_col_argreduce_kernel(
         const scalar_t* __restrict__ kernel, acc_type<scalar_t, true>* __restrict__ grad_input,                        \
         acc_type<scalar_t, true>* __restrict__ grad_kernel, const int64_t C, const int64_t H, const int64_t W,         \
         const int64_t kH, const int64_t kW, const int64_t kernel_channel_stride, const BorderMode border,              \
-        const bool need_kernel_grad) {                                                                                 \
+        const bool need_kernel_grad, const unsigned int block_z0, const unsigned int block_y0) {                       \
         morphology_backward_tiled_kernel<scalar_t, Op>(grad_output, input, kernel, grad_input, grad_kernel, C, H, W,   \
-                                                       kH, kW, kernel_channel_stride, border, need_kernel_grad);       \
+                                                       kH, kW, kernel_channel_stride, border, need_kernel_grad,        \
+                                                       block_z0, block_y0);                                            \
     }                                                                                                                  \
     extern "C" __global__ void serron_morphology_row_argreduce_##op##_##suffix(                                        \
         const scalar_t* __restrict__ input, scalar_t* __restrict__ row_best_val,                                       \
         std::int32_t* __restrict__ row_best_dj, const int64_t H, const int64_t W, const int64_t kW,                    \
-        const int64_t chunks, const BorderMode border) {                                                               \
-        morphology_row_argreduce_kernel<scalar_t, Op>(input, row_best_val, row_best_dj, H, W, kW, chunks, border);     \
+        const int64_t chunks, const BorderMode border, const unsigned int block_z0, const unsigned int block_y0) {     \
+        morphology_row_argreduce_kernel<scalar_t, Op>(input, row_best_val, row_best_dj, H, W, kW, chunks, border,      \
+                                                      block_z0, block_y0);                                             \
     }                                                                                                                  \
     extern "C" __global__ void serron_morphology_col_argreduce_##op##_##suffix(                                        \
         const scalar_t* __restrict__ row_best_val, const std::int32_t* __restrict__ row_best_dj,                       \
         const scalar_t* __restrict__ grad_output, acc_type<scalar_t, true>* __restrict__ grad_input,                   \
         acc_type<scalar_t, true>* __restrict__ grad_kernel, const int64_t C, const int64_t H, const int64_t W,         \
         const int64_t kH, const int64_t kW, const int64_t chunks, const int64_t kernel_channel_stride,                 \
-        const BorderMode border, const bool need_kernel_grad) {                                                        \
+        const BorderMode border, const bool need_kernel_grad, const unsigned int block_z0,                             \
+        const unsigned int block_y0) {                                                                                 \
         morphology_col_argreduce_kernel<scalar_t, Op>(row_best_val, row_best_dj, grad_output, grad_input, grad_kernel, \
                                                       C, H, W, kH, kW, chunks, kernel_channel_stride, border,          \
-                                                      need_kernel_grad);                                               \
+                                                      need_kernel_grad, block_z0, block_y0);                           \
     }
 
 #define SERRON_BACKWARD_ENTRY_POINTS_FOR_DTYPE(scalar_t, suffix)                                                       \

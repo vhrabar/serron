@@ -120,6 +120,28 @@ size_t smem_budget() {
     return cached[device];
 }
 
+Dim3 max_grid() {
+    const auto device = torch::stable::accelerator::getCurrentDeviceIndex();
+    SERRON_CHECK(device >= 0 && device < kMaxDevices, "serron: device index ", device, " out of range");
+    // Read once per device. Another thread sees the three limits only once all are stored; if a query throws, the next
+    // call tries again.
+    static std::array<std::once_flag, kMaxDevices> once;
+    static std::array<Dim3, kMaxDevices> cached;
+    std::call_once(once[device], [device] {
+        constexpr std::array<CUdevice_attribute, 3> attributes = {
+            CU_DEVICE_ATTRIBUTE_MAX_GRID_DIM_X, CU_DEVICE_ATTRIBUTE_MAX_GRID_DIM_Y, CU_DEVICE_ATTRIBUTE_MAX_GRID_DIM_Z};
+        const CUdevice handle = device_handle(static_cast<int>(device));
+        std::array<unsigned int, 3> limit{};
+        for (size_t axis = 0; axis < attributes.size(); ++axis) {
+            int value = 0;
+            check_cu(driver().cuDeviceGetAttribute(&value, attributes[axis], handle), "grid-size attribute query");
+            limit[axis] = static_cast<unsigned int>(value);
+        }
+        cached[device] = {limit[0], limit[1], limit[2]};
+    });
+    return cached[device];
+}
+
 bool set_max_dynamic_smem(const KernelHandle kernel, const size_t bytes) {
     const auto device = device_handle(static_cast<int>(torch::stable::accelerator::getCurrentDeviceIndex()));
     return driver().cuKernelSetAttribute(CU_FUNC_ATTRIBUTE_MAX_DYNAMIC_SHARED_SIZE_BYTES, static_cast<int>(bytes),
