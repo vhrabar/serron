@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import glob
 import importlib
+import importlib.util
 import os
 import sys
 from typing import Protocol, cast
@@ -49,7 +50,6 @@ def _release(version: str) -> tuple[int, ...]:
 class _BuildInfo(Protocol):
     TORCH_TARGET_VERSION: str
     TORCH_VERSION: str
-    STABLE_ABI: bool
     WITH_ROCM: bool
 
 
@@ -77,21 +77,11 @@ def _check_torch_version() -> None:
     """
     Reject a torch too old for this build.
 
-    Built against the stable ABI, the extension loads on its target version and every later one, so the bound is
-    one-sided. Without it the extension is tied to the exact minor it was compiled against, because the torch C++
-    ABI changes between minor releases.
+    The extension is built against the torch stable ABI, so it loads on its target version and every later one, and
+    the bound is one-sided.
     """
     info = _build_info()
     if info is None:
-        return
-
-    if not info.STABLE_ABI:
-        if _release(info.TORCH_VERSION)[:2] != _release(torch.__version__)[:2]:
-            raise ImportError(
-                f"Serron was built against torch {info.TORCH_VERSION}, but torch {torch.__version__} is "
-                f"installed, and this build does not target the stable ABI. The torch C++ ABI changes between "
-                f"minor releases: install a matching torch, or rebuild Serron against the installed one."
-            )
         return
 
     target = info.TORCH_TARGET_VERSION
@@ -186,14 +176,23 @@ def _register_autocast() -> None:
     """
     for device_type, dtype in _AUTOCAST_DTYPES.items():
         for op in _AUTOCAST_OPS:
-            torch.library.register_autocast(f"{_NAMESPACE}::{op}", device_type, dtype)
+            torch.library.register_autocast(add_op_namespace_prefix(op), device_type, dtype)
 
 
-_load_c_extension()
-_register_autocast()
+def _op_namespace() -> str:
+    if importlib.util.find_spec(f"{__package__}._ops") is not None:
+        return importlib.import_module(f"{__package__}._ops").ops.name
+    _load_c_extension()
+    return _NAMESPACE
 
-ops = getattr(torch.ops, _NAMESPACE)
+
+_namespace = _op_namespace()
+
+ops = getattr(torch.ops, _namespace)
 
 
 def add_op_namespace_prefix(op_name: str) -> str:
-    return f"{_NAMESPACE}::{op_name}"
+    return f"{_namespace}::{op_name}"
+
+
+_register_autocast()

@@ -44,15 +44,13 @@ uv sync --no-install-workspace
 uv build --package serron --wheel --no-build-isolation
 ```
 
-The ROCm library is built next to it whenever `hipcc` is found, the same way the CUDA one needs `nvcc`: from
-`SERRON_ROCM_ROOT`, `ROCM_PATH` or `HIP_PATH`, else on `PATH`. Pass `-DSERRON_ROCM=OFF` to skip it. No GPU is
-needed to build. Use ROCm 10.0's `hipcc` (the `rocm-sdk-core==10.0.*` pip package works): the compiler must not
-be newer than the ROCm runtime that loads the portable image, and torch's ROCm 10 wheels bring 10.0.
-`SERRON_ROCM_ARCHS` sets the native architecture list:
+The ROCm library is built next to it whenever `hipcc` is found, the same way the CUDA one needs `nvcc`: from `SERRON_ROCM_ROOT`, `ROCM_PATH` or `HIP_PATH`, else on `PATH`. Pass `-DSERRON_ROCM=OFF` to skip it. No GPU is needed to build. Use ROCm 10.0's `hipcc` (the `rocm-sdk-core==10.0.*` pip package works): the compiler must not be newer than the ROCm runtime that loads the portable image, because SPIR-V from a newer compiler crashes an older runtime as it loads, and torch's ROCm 10 wheels bring 10.0.
+
+`SERRON_ROCM_ARCHS` sets the native architecture list and `SERRON_ROCM_GENERIC_ARCHS` the family targets (default `gfx10-3-generic;gfx11-generic;gfx12-generic`). The default family images add about 170 KiB to the wheel and 1.4 MiB to `_C_rocm.so`; an empty `SERRON_ROCM_GENERIC_ARCHS` leaves them out. Pass the targets you expect to `check_rocm_linkage.sh` to check that each one is embedded:
 
 ```bash
-CMAKE_ARGS="-DSERRON_ROCM_ARCHS=gfx942;gfx1100" uv build --package serron --wheel --no-build-isolation
-scripts/check_rocm_linkage.sh dist/serron-*.whl
+CMAKE_ARGS="-DSERRON_ROCM_ARCHS=gfx942;gfx1100 -DSERRON_ROCM_GENERIC_ARCHS=gfx11-generic" uv build --package serron --wheel --no-build-isolation
+scripts/check_rocm_linkage.sh dist/serron-*.whl gfx942,gfx1100,gfx11-generic
 ```
 
 On a GPU-less machine, sync the CPU torch build instead; the extension then builds

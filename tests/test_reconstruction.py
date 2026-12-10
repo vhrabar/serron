@@ -17,6 +17,7 @@ from tests.conftest import (
     flat_se,
     make_image,
     reference_reconstruction,
+    requires_cpu_kernels,
 )
 
 VARIANTS = ["reconstruction_by_dilation", "reconstruction_by_erosion"]
@@ -81,6 +82,7 @@ def test_check_every_does_not_change_the_result(variant: str, check_every: int, 
     torch.testing.assert_close(_call(variant, marker, mask, kernel, check_every=check_every), baseline)
 
 
+@requires_cpu_kernels
 @pytest.mark.skipif(len(DEVICES) < 2, reason="needs both a CPU and a CUDA device")
 @pytest.mark.parametrize("variant", VARIANTS)
 def test_cpu_and_cuda_agree(variant: str, rng: torch.Generator) -> None:

@@ -5,6 +5,7 @@ on:
     branches: [dev, main]
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: read
@@ -16,6 +17,7 @@ concurrency:
 jobs:
   pytest:
     name: pytest (py${{ matrix.python }}, ${{ matrix.torch }})
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false

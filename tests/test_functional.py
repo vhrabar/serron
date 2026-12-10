@@ -20,6 +20,7 @@ from tests.conftest import (
     reference,
     reference_dilation,
     reference_erosion,
+    requires_cpu_kernels,
     requires_cuda,
 )
 
@@ -230,6 +231,7 @@ def test_builder_se_matches_reference(shape: str, rng: torch.Generator) -> None:
 # --------------------------------------------------------------------------- #
 
 
+@requires_cpu_kernels
 @requires_cuda
 @pytest.mark.parametrize("op", ALL_OPS)
 @pytest.mark.parametrize("border", BORDERS)

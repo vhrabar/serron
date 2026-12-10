@@ -8,6 +8,8 @@
 
 #include <hip/hip_runtime_api.h>
 
+#include <string>
+
 /**
  * Calls @c X(name) once per HIP function serron uses.
  *
@@ -17,7 +19,6 @@
     X(hipInit)                                                                                                         \
     X(hipGetErrorString)                                                                                               \
     X(hipGetDevice)                                                                                                    \
-    X(hipGetDeviceCount)                                                                                               \
     X(hipGetDevicePropertiesR0600)                                                                                     \
     X(hipRuntimeGetVersion)                                                                                            \
     X(hipSetDevice)                                                                                                    \
@@ -25,6 +26,7 @@
     X(hipModuleLoadData)                                                                                               \
     X(hipModuleGetFunction)                                                                                            \
     X(hipModuleLaunchKernel)                                                                                           \
+    X(hipLaunchKernel)                                                                                                 \
     X(hipMemcpyDtoHAsync)                                                                                              \
     X(hipStreamSynchronize)
 
@@ -56,6 +58,18 @@ void check_hip(hipError_t result, const char* what);
  * @throws std::runtime_error  if the runtime rejects the image.
  */
 Library load_module(const void* image, const char* what);
+
+/// Devices the per-device caches have room for.
+inline constexpr int kMaxDevices = 64;
+
+/// Throws if @p device is not an index the per-device caches have room for.
+void check_device(int device);
+
+/// The device current on this thread. The ops make theirs current with ContextGuard before they look up or launch.
+int current_device();
+
+/// The architecture of device @p index without its feature flags, for example "gfx1100".
+std::string device_architecture(int index);
 
 } // namespace serron::rocm
 

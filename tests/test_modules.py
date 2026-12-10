@@ -10,7 +10,7 @@ import torch
 import serron
 from serron import BorderMode
 from serron.modules import _MorphologyNd
-from tests.conftest import BORDERS, PREFERRED_DEVICE, make_image, make_se, reference, requires_cuda
+from tests.conftest import BORDERS, PREFERRED_DEVICE, make_image, make_se, reference, requires_cpu_kernels, requires_cuda
 
 LAYERS = {
     serron.Erosion2d: "erosion",
@@ -93,6 +93,7 @@ def test_single_optimization_step(cls: type[_MorphologyNd], rng: torch.Generator
     assert not torch.equal(before, layer.weight)
 
 
+@requires_cpu_kernels
 @requires_cuda
 @pytest.mark.parametrize("cls", list(LAYERS))
 def test_to_device_moves_weight_and_runs(cls: type[_MorphologyNd]) -> None:

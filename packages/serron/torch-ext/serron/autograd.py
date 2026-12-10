@@ -49,7 +49,7 @@ class _ErodeFunction(torch.autograd.Function):
         ctx.flat = flat  # type: ignore[attr-defined]
         ctx.algo = int(algo)  # type: ignore[attr-defined]
         result: torch.Tensor = ops.erode(
-            input_, kernel, border, flat, int(algo) or select_algorithm(input_, kernel, flat, backward=False)
+            input_, kernel, border, flat, algo or select_algorithm(input_, kernel, flat, backward=False)
         )
         return result
 
@@ -96,7 +96,7 @@ class _DilateFunction(torch.autograd.Function):
         ctx.flat = flat  # type: ignore[attr-defined]
         ctx.algo = int(algo)  # type: ignore[attr-defined]
         result: torch.Tensor = ops.dilate(
-            input_, kernel, border, flat, int(algo) or select_algorithm(input_, kernel, flat, backward=False)
+            input_, kernel, border, flat, algo or select_algorithm(input_, kernel, flat, backward=False)
         )
         return result
 

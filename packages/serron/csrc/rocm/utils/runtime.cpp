@@ -4,7 +4,6 @@
 #include <dlfcn.h>
 
 #include <fstream>
-#include <mutex>
 #include <string>
 
 namespace serron::rocm {
@@ -76,15 +75,9 @@ Runtime load_runtime() {
 } // namespace
 
 const Runtime& runtime() {
-    static std::mutex mutex;
-    static Runtime loaded;
-    static bool ready = false;
-
-    const std::lock_guard<std::mutex> lock(mutex);
-    if (!ready) {
-        loaded = load_runtime();
-        ready = true;
-    }
+    // Initialised once, under the lock C++ puts around a static's first initialisation only. If load_runtime throws,
+    // the static stays uninitialised and the next call tries again.
+    static const Runtime loaded = load_runtime();
     return loaded;
 }
 
@@ -102,6 +95,24 @@ Library load_module(const void* image, const char* what) {
     SERRON_CHECK(result == hipSuccess, "serron: could not load the ", what,
                  " kernels: ", runtime().hipGetErrorString(result), " (hipError_t ", static_cast<int>(result), ")");
     return module;
+}
+
+void check_device(const int device) {
+    SERRON_CHECK(device >= 0 && device < kMaxDevices, "serron: device index ", device, " out of range");
+}
+
+int current_device() {
+    int device = 0;
+    check_hip(runtime().hipGetDevice(&device), "hipGetDevice");
+    check_device(device);
+    return device;
+}
+
+std::string device_architecture(const int index) {
+    hipDeviceProp_tR0600 properties{};
+    check_hip(runtime().hipGetDevicePropertiesR0600(&properties, index), "hipGetDeviceProperties");
+    const std::string architecture(properties.gcnArchName);
+    return architecture.substr(0, architecture.find(':'));
 }
 
 } // namespace serron::rocm

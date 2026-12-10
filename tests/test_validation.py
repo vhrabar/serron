@@ -8,6 +8,7 @@ import pytest
 import torch
 
 import serron
+from serron.autograd import ops
 from tests.conftest import PREFERRED_DEVICE, flat_se, make_image
 
 
@@ -38,7 +39,7 @@ def test_promotes_dtype_mismatch(rng: torch.Generator) -> None:
 def test_raw_op_rejects_dtype_mismatch(rng: torch.Generator) -> None:
     x = make_image(rng, (1, 1, 6, 6), dtype=torch.float32)
     with pytest.raises(RuntimeError, match="share a dtype"):
-        torch.ops.serron.erode(x, flat_se(1, dtype=torch.float64), 0)
+        ops.erode(x, flat_se(1, dtype=torch.float64), 0)
 
 
 def test_rejects_kernel_channel_mismatch(rng: torch.Generator) -> None:
@@ -57,14 +58,14 @@ def test_rejects_nonpositive_kernel(rng: torch.Generator) -> None:
 def test_raw_op_rejects_out_of_range_border(border: int, rng: torch.Generator) -> None:
     x = make_image(rng, (1, 1, 6, 6))
     with pytest.raises(RuntimeError, match="border"):
-        torch.ops.serron.erode(x, flat_se(1), border)
+        ops.erode(x, flat_se(1), border)
 
 
 def test_raw_backward_rejects_grad_output_shape_mismatch(rng: torch.Generator) -> None:
     x = make_image(rng, (1, 1, 6, 6))
     grad_output = make_image(rng, (1, 1, 4, 4))
     with pytest.raises(RuntimeError, match="grad_output"):
-        torch.ops.serron.erode_backward(grad_output, x, flat_se(1), 1)
+        ops.erode_backward(grad_output, x, flat_se(1), 1)
 
 
 @pytest.mark.parametrize("op", ["erosion", "dilation", "opening", "closing", "gradient", "top_hat", "black_hat"])

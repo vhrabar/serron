@@ -8,7 +8,8 @@ on:
   push:
     branches: [dev, main]
     paths:
-      - 'csrc/**'
+      - 'packages/serron/csrc/**'
+      - 'packages/serron/cmake/**'
       - '**/*.cu'
       - '**/*.cuh'
       - '**/*.hip.h'
@@ -23,8 +24,10 @@ on:
       - 'uv.lock'
   pull_request:
     branches: [dev, main]
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
-      - 'csrc/**'
+      - 'packages/serron/csrc/**'
+      - 'packages/serron/cmake/**'
       - '**/*.cu'
       - '**/*.cuh'
       - '**/*.hip.h'
@@ -46,10 +49,12 @@ env:
   ROCM_VERSION: "10.0.0"
   ROCM_CLANG_MAJOR: "23"
   ROCM_ARCHS: "gfx90a,gfx942,gfx950,gfx1100,gfx1201"
+  ROCM_GENERIC_ARCHS: "gfx10-3-generic,gfx11-generic,gfx12-generic"
 
 jobs:
   rocm-build:
     name: rocm-build (ROCm 10.0, ${{ matrix.torch }})
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -68,7 +73,7 @@ jobs:
 
       - name: Install ROCm
         id: rocm
-        uses: vhrabar/rocm-toolkit@v1.1.0
+        uses: vhrabar/rocm-toolkit@v1.2.0
         with:
           version: ${{ env.ROCM_VERSION }}
           gfx: ${{ env.ROCM_ARCHS }}
@@ -83,8 +88,10 @@ jobs:
             exit 1
           fi
 
-      - name: Turn the architecture list into a CMake list
-        run: echo "ROCM_ARCHS_CMAKE=${ROCM_ARCHS//,/;}" >> "$GITHUB_ENV"
+      - name: Turn the architecture lists into CMake lists
+        run: |
+          echo "ROCM_ARCHS_CMAKE=${ROCM_ARCHS//,/;}" >> "$GITHUB_ENV"
+          echo "ROCM_GENERIC_ARCHS_CMAKE=${ROCM_GENERIC_ARCHS//,/;}" >> "$GITHUB_ENV"
 
       - name: Install uv
         uses: astral-sh/setup-uv@v7
@@ -103,10 +110,11 @@ jobs:
             -DSERRON_CUDA=OFF -DSERRON_ROCM=ON
             -DSERRON_ROCM_ROOT=${{ steps.rocm.outputs.ROCM_PATH }}
             "-DSERRON_ROCM_ARCHS=${{ env.ROCM_ARCHS_CMAKE }}"
+            "-DSERRON_ROCM_GENERIC_ARCHS=${{ env.ROCM_GENERIC_ARCHS_CMAKE }}"
           CMAKE_BUILD_PARALLEL_LEVEL: "4"
 
       - name: Check ROCm linkage and the embedded images
-        run: scripts/check_rocm_linkage.sh dist/serron-*.whl
+        run: scripts/check_rocm_linkage.sh dist/serron-*.whl "${ROCM_ARCHS},${ROCM_GENERIC_ARCHS}"
 
       - name: Install the wheel and run the GPU-free tests
         run: |

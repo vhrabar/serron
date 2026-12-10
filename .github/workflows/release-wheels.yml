@@ -114,7 +114,7 @@ jobs:
 
       - name: Install ROCm
         if: matrix.arch == 'x86_64'
-        uses: vhrabar/rocm-toolkit@v1.1.0
+        uses: vhrabar/rocm-toolkit@v1.2.0
         with:
           version: ${{ env.ROCM_VERSION }}
           gfx: gfx90a,gfx942,gfx950,gfx1100,gfx1201
@@ -164,7 +164,7 @@ jobs:
         if: matrix.arch == 'x86_64'
         run: |
           export PATH="/opt/python/${{ env.BUILD_PYTHON_TAG }}/bin:${PATH}"
-          scripts/check_rocm_linkage.sh dist/*.whl
+          scripts/check_rocm_linkage.sh dist/*.whl gfx90a,gfx942,gfx950,gfx1100,gfx1201,gfx10-3-generic,gfx11-generic,gfx12-generic
 
       - uses: actions/upload-artifact@v7
         with:

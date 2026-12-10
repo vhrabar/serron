@@ -23,19 +23,24 @@ struct EmbeddedImage {
 };
 
 /**
- * Every image built for @p file: one per architecture in SERRON_ROCM_ARCHS, then the portable one.
+ * Every image built for @p file:
+ * one per architecture in SERRON_ROCM_ARCHS,
+ * one per family target in SERRON_ROCM_GENERIC_ARCHS,
+ * the portable one (SPIR-V).
  *
  */
 std::span<const EmbeddedImage> embedded_images(KernelFile file);
 
 /**
- * The target of the image @c kernel_library loads for @p file: the GPU's architecture, or "amdgcnspirv" for the
- * portable image. It loads nothing, and answers the same for the life of the process.
+ * The target of the image the kernels of @p file load from on device @p device:
+ * the GPU's architecture,
+ * its family's generic target,
+ * "amdgcnspirv" for the portable image.
+ * Each device gets its own. It loads nothing, and answers the same for a device for the life of the process.
  *
- *
- * @throws std::runtime_error  if there is no GPU or no image fits.
+ * @throws std::runtime_error  if @p device is not a GPU or no image fits it.
  */
-const char* selected_image_target(KernelFile file);
+const char* selected_image_target(KernelFile file, int device);
 
 } // namespace serron::rocm
 
