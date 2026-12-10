@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Added
+
+- AMD GPUs without a native kernel image load their family's generic image (`gfx10-3-generic`, `gfx11-generic`, `gfx12-generic`) instead of compiling the portable SPIR-V one. Radeon RX 6000, 7000 and 9000 cards and Ryzen APU graphics outside the five native architectures skip the SPIR-V compile, which takes about a second per kernel file the first time on a machine. `SERRON_ROCM_GENERIC_ARCHS` sets the family targets; the default adds about 170 KiB to the wheel (#104).
+- The `selected_image_target` op (`serron._algorithms.selected_image_target`) reports which kernel image the ROCm backend loads on a GPU (#104).
+
+### Changed
+
+- The CMake build is split in three: `CMakeLists.txt` finds the compilers and holds the `SERRON_CUDA` and `SERRON_ROCM` switches, and `cmake/cuda.cmake` and `cmake/rocm.cmake` build each backend. The build commands and the CPU and CUDA libraries are unchanged.
+- The ROCm kernel images and the tables that list them are built by an assembly file, `csrc/rocm/utils/kernel_images.S`, instead of a C++ file that CMake generated. The embedded images are unchanged.
+- Each AMD GPU loads the kernel image for its own architecture, and its own copy of the kernels, the first time an op runs on it. A machine with different AMD GPUs used to load the portable SPIR-V image on all of them (#107).
+
+### Removed
+
+- The `SERRON_STABLE_ABI` CMake option. serron is only built against the torch stable ABI, as the wheels already were, so `-DSERRON_STABLE_ABI=OFF` no longer builds against the full torch C++ API; CMake ignores it with an unused-variable warning.
+
 ### Fixed
 
 - Inputs with more than 65535 images (`N*C`), or with images more than 65535 pixels high or wide, run with every algorithm. The tiled and separable kernels put the images, and the rows or columns of an image, on the launch grid's y and z, which CUDA caps at 65535, so on NVIDIA GPUs the launch failed with `invalid argument`. A grid over the device's limit is now split into launches the device accepts; inputs under the limit launch one grid, as before (#106).

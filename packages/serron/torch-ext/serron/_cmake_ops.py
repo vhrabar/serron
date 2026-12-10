@@ -49,7 +49,6 @@ def _release(version: str) -> tuple[int, ...]:
 class _BuildInfo(Protocol):
     TORCH_TARGET_VERSION: str
     TORCH_VERSION: str
-    STABLE_ABI: bool
     WITH_ROCM: bool
 
 
@@ -77,21 +76,11 @@ def _check_torch_version() -> None:
     """
     Reject a torch too old for this build.
 
-    Built against the stable ABI, the extension loads on its target version and every later one, so the bound is
-    one-sided. Without it the extension is tied to the exact minor it was compiled against, because the torch C++
-    ABI changes between minor releases.
+    The extension is built against the torch stable ABI, so it loads on its target version and every later one, and
+    the bound is one-sided.
     """
     info = _build_info()
     if info is None:
-        return
-
-    if not info.STABLE_ABI:
-        if _release(info.TORCH_VERSION)[:2] != _release(torch.__version__)[:2]:
-            raise ImportError(
-                f"Serron was built against torch {info.TORCH_VERSION}, but torch {torch.__version__} is "
-                f"installed, and this build does not target the stable ABI. The torch C++ ABI changes between "
-                f"minor releases: install a matching torch, or rebuild Serron against the installed one."
-            )
         return
 
     target = info.TORCH_TARGET_VERSION
