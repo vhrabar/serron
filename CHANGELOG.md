@@ -10,12 +10,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - AMD GPUs without a native kernel image load their family's generic image (`gfx10-3-generic`, `gfx11-generic`, `gfx12-generic`) instead of compiling the portable SPIR-V one. Radeon RX 6000, 7000 and 9000 cards and Ryzen APU graphics outside the five native architectures skip the SPIR-V compile, which takes about a second per kernel file the first time on a machine. `SERRON_ROCM_GENERIC_ARCHS` sets the family targets; the default adds about 170 KiB to the wheel (#104).
 - The `selected_image_target` op (`serron._algorithms.selected_image_target`) reports which kernel image the ROCm backend loads on a GPU (#104).
+- Builds as nix-kernel, made with kernel-builder from `packages/serron/build.toml`: a CPU variant, CUDA 12.6, 13.0 and 13.2 variants and ROCm 7.1 to 10.2 variants, all against the torch 2.13 stable ABI. Each variant links its kernels into the extension instead of loading embedded images, registers only its own backend's kernels, and ships `LICENSE.txt` and `THIRD_PARTY_NOTICES.txt`. (#49).
+- The install guide and READMEs document a driver bug on gfx1036 iGPUs (Ryzen 7000 and 9000 desktop graphics) that can lose a kernel's results, and that `AMD_OPT_FLUSH=0` avoids it ([ROCm/rocm-systems#13469](https://github.com/ROCm/rocm-systems/issues/13469)).
 
 ### Changed
 
 - The CMake build is split in three: `CMakeLists.txt` finds the compilers and holds the `SERRON_CUDA` and `SERRON_ROCM` switches, and `cmake/cuda.cmake` and `cmake/rocm.cmake` build each backend. The build commands and the CPU and CUDA libraries are unchanged.
 - The ROCm kernel images and the tables that list them are built by an assembly file, `csrc/rocm/utils/kernel_images.S`, instead of a C++ file that CMake generated. The embedded images are unchanged.
 - Each AMD GPU loads the kernel image for its own architecture, and its own copy of the kernels, the first time an op runs on it. A machine with different AMD GPUs used to load the portable SPIR-V image on all of them (#107).
+- The ROCm backward pass uses the hardware float atomic add (`unsafeAtomicAdd`) wherever the GPU has one, instead of the compare-and-swap loop `atomicAdd` compiles to on gfx90a and gfx1100. It is correct on the coarse-grained memory torch allocates, and may flush denormal gradients to zero; double on gfx11 and gfx12 and both types on gfx103x still use the loop (#99).
+- The ROCm backend loads the HIP runtime once, without taking a lock on every call (#107).
+- The op bindings moved to `torch-ext/torch_binding.cpp`, shared by the CMake and kernel-builder builds, and the Python package takes its op namespace from the kernel-builder `_ops` module when there is one (#49).
 
 ### Removed
 
