@@ -321,7 +321,6 @@ if(SERRON_CUDA)
             csrc/cuda/utils/shuffle.cuh
             csrc/gpu/utils/backend.h
             csrc/gpu/utils/device_runtime.h
-            csrc/gpu/utils/grid.cuh
             csrc/gpu/utils/launch.h
             csrc/gpu/utils/shuffle.cuh
             csrc/gpu/utils/smem.h

@@ -88,15 +88,18 @@ template <typename scalar_t>
 using ForwardElementFn = void(const scalar_t*, const scalar_t*, scalar_t*, int64_t, int64_t, int64_t, int64_t, int64_t,
                               int64_t, int64_t, BorderMode);
 
-/// @c morphology_tiled_kernel: input, kernel, output, C, H, W, kH, kW, kernel_channel_stride, border.
+/**
+ * @c morphology_tiled_kernel: input, kernel, output, C, H, W, kH, kW, kernel_channel_stride, border, block_z0,
+ * block_y0.
+ */
 template <typename scalar_t>
 using ForwardTiledFn = void(const scalar_t*, const scalar_t*, scalar_t*, int64_t, int64_t, int64_t, int64_t, int64_t,
-                            int64_t, BorderMode);
+                            int64_t, BorderMode, unsigned int, unsigned int);
 
-/// @c morphology_line_kernel, either axis: input, output, N, C, H, W, k, chunks, border.
+/// @c morphology_line_kernel, either axis: input, output, N, C, H, W, k, chunks, border, block_z0, block_y0.
 template <typename scalar_t>
-using ForwardLineFn = void(const scalar_t*, scalar_t*, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t,
-                           BorderMode);
+using ForwardLineFn = void(const scalar_t*, scalar_t*, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, BorderMode,
+                           unsigned int, unsigned int);
 
 /**
  * @c morphology_backward_kernel: grad_output, input, kernel, grad_input, grad_kernel, N, C, H, W, kH, kW,
@@ -109,26 +112,29 @@ using BackwardElementFn = void(const scalar_t*, const scalar_t*, const scalar_t*
 
 /**
  * @c morphology_backward_tiled_kernel: grad_output, input, kernel, grad_input, grad_kernel, C, H, W, kH, kW,
- * kernel_channel_stride, border, need_kernel_grad.
+ * kernel_channel_stride, border, need_kernel_grad, block_z0, block_y0.
  */
 template <typename scalar_t>
 using BackwardTiledFn = void(const scalar_t*, const scalar_t*, const scalar_t*, acc_type<scalar_t, true>*,
                              acc_type<scalar_t, true>*, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t,
-                             BorderMode, bool);
+                             BorderMode, bool, unsigned int, unsigned int);
 
-/// @c morphology_row_argreduce_kernel: input, row_best_val, row_best_dj, H, W, kW, chunks, border.
+/**
+ * @c morphology_row_argreduce_kernel: input, row_best_val, row_best_dj, H, W, kW, chunks, border, block_z0,
+ * block_y0.
+ */
 template <typename scalar_t>
 using BackwardRowArgreduceFn = void(const scalar_t*, scalar_t*, std::int32_t*, int64_t, int64_t, int64_t, int64_t,
-                                    BorderMode);
+                                    BorderMode, unsigned int, unsigned int);
 
 /**
  * @c morphology_col_argreduce_kernel: row_best_val, row_best_dj, grad_output, grad_input, grad_kernel, C, H, W, kH,
- * kW, chunks, kernel_channel_stride, border, need_kernel_grad.
+ * kW, chunks, kernel_channel_stride, border, need_kernel_grad, block_z0, block_y0.
  */
 template <typename scalar_t>
 using BackwardColArgreduceFn = void(const scalar_t*, const std::int32_t*, const scalar_t*, acc_type<scalar_t, true>*,
                                     acc_type<scalar_t, true>*, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t,
-                                    int64_t, BorderMode, bool);
+                                    int64_t, BorderMode, bool, unsigned int, unsigned int);
 
 } // namespace serron
 

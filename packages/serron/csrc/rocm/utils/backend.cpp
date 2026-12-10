@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <exception>
+#include <mutex>
 #include <span>
 #include <string>
 #include <string_view>
@@ -176,19 +177,23 @@ Dim3 max_grid() {
     const rocm::Runtime& hip = rocm::runtime();
     int device = 0;
     rocm::check_hip(hip.hipGetDevice(&device), "hipGetDevice");
-    static std::array<std::array<unsigned int, 3>, kMaxDevices> cached{};
     SERRON_CHECK(device >= 0 && device < kMaxDevices, "serron: device index ", device, " out of range");
-    auto& limit = cached[device];
-    if (limit[0] == 0) {
+    // Read once per device. Another thread sees the three limits only once all are stored; if a query throws, the next
+    // call tries again.
+    static std::array<std::once_flag, kMaxDevices> once;
+    static std::array<Dim3, kMaxDevices> cached;
+    std::call_once(once[device], [&hip, device] {
         constexpr std::array<hipDeviceAttribute_t, 3> attributes = {
             hipDeviceAttributeMaxGridDimX, hipDeviceAttributeMaxGridDimY, hipDeviceAttributeMaxGridDimZ};
+        std::array<unsigned int, 3> limit{};
         for (size_t axis = 0; axis < attributes.size(); ++axis) {
             int value = 0;
             rocm::check_hip(hip.hipDeviceGetAttribute(&value, attributes[axis], device), "grid-size attribute query");
             limit[axis] = static_cast<unsigned int>(value);
         }
-    }
-    return {limit[0], limit[1], limit[2]};
+        cached[device] = {limit[0], limit[1], limit[2]};
+    });
+    return cached[device];
 }
 
 bool set_max_dynamic_smem(KernelHandle /*kernel*/, const size_t bytes) {

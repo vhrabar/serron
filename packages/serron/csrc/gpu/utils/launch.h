@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <limits>
 #include <type_traits>
 
 namespace serron {
@@ -58,18 +59,35 @@ void launch_kernel(const Kernel<void(Params...)> kernel, const Dim3 grid, const 
 }
 
 /**
- * A grid of @p x by @p y by @p z blocks, with @c y and @c z capped at what the current device allows.
+ * Launches @p kernel on @p stream over @p x by @p y by @p z blocks, in as many launches as the device's limits along y
+ * and z need.
  *
- * The kernels launched on such a grid loop over the rest of @c y and @c z in steps of @c gridDim.y and @c gridDim.z
+ * Each launch passes the grid index of its first block along z and along y as the kernel's last two arguments, and a
+ * block adds them to its own @c blockIdx.z and @c blockIdx.y. A grid within the limits is one launch with both at 0, so
+ * the kernels have no loop to run and the common case costs them two additions.
  *
- * @throws std::runtime_error  if @p x is over the device's limit.
+ * @tparam Params  Parameter types of @p kernel, the last two the first block's z and y index as @c unsigned @c int.
+ * @param args     The kernel's other arguments, one per entry in @p Params before those two.
+ * @throws std::runtime_error  if @p x is over the device's limit, or @p y or @p z over what 32 bits hold.
  */
-inline Dim3 fit_grid(const int64_t x, const int64_t y, const int64_t z) {
+template <typename... Params, typename... Args>
+void launch_kernel_split(const Kernel<void(Params...)> kernel, const int64_t x, const int64_t y, const int64_t z,
+                         const Dim3 block, const size_t smem, const Stream stream, const Args... args) {
+    static_assert(sizeof...(Args) + 2 == sizeof...(Params), "the kernel takes the first block's z and y index last");
     const Dim3 limit = max_grid();
     SERRON_CHECK(x <= static_cast<int64_t>(limit.x), "serron: the launch needs ", x,
                  " blocks along x, more than the device allows (", limit.x, ")");
-    return {static_cast<unsigned int>(x), static_cast<unsigned int>(std::min<int64_t>(y, limit.y)),
-            static_cast<unsigned int>(std::min<int64_t>(z, limit.z))};
+    constexpr auto kMaxIndex = static_cast<int64_t>(std::numeric_limits<unsigned int>::max());
+    SERRON_CHECK(y <= kMaxIndex && z <= kMaxIndex, "serron: the launch needs ", y, " by ", z,
+                 " blocks along y and z, more than a 32-bit block index reaches");
+    for (int64_t z0 = 0; z0 < z; z0 += limit.z) {
+        for (int64_t y0 = 0; y0 < y; y0 += limit.y) {
+            const Dim3 grid(static_cast<unsigned int>(x), static_cast<unsigned int>(std::min<int64_t>(y - y0, limit.y)),
+                            static_cast<unsigned int>(std::min<int64_t>(z - z0, limit.z)));
+            launch_kernel(kernel, grid, block, smem, stream, args..., static_cast<unsigned int>(z0),
+                          static_cast<unsigned int>(y0));
+        }
+    }
 }
 
 /// The stream torch is currently using on @p device_index.
