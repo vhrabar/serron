@@ -40,6 +40,7 @@ add_library(_C_rocm SHARED
         csrc/gpu/morphology/dispatch_info.cpp
         csrc/rocm/bindings.cpp
         csrc/rocm/utils/backend.cpp
+        csrc/rocm/utils/modules.cpp
         csrc/rocm/utils/runtime.cpp
 )
 target_include_directories(_C_rocm PRIVATE "${SERRON_HIP_INCLUDE_DIR}")

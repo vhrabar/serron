@@ -5,6 +5,7 @@
 #include <torch/csrc/stable/tensor.h>
 
 #include <optional>
+#include <string>
 #include <tuple>
 
 namespace serron {
@@ -188,6 +189,9 @@ int64_t set_separable_min_k_op(const Tensor& like, bool backward, int64_t min_k)
 
 /// The window length from which the separable path is preferred for the device and dtype of @p like.
 int64_t get_separable_min_k_op(const Tensor& like, bool backward);
+
+/// Target of the image the ROCm backend loads the forward or the backward kernels from on @p like's GPU. ROCm only.
+std::string selected_image_target_op(const Tensor& like, bool backward);
 
 } // namespace serron
 

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import glob
 import importlib
+import importlib.util
 import os
 import sys
 from typing import Protocol, cast
@@ -175,14 +176,23 @@ def _register_autocast() -> None:
     """
     for device_type, dtype in _AUTOCAST_DTYPES.items():
         for op in _AUTOCAST_OPS:
-            torch.library.register_autocast(f"{_NAMESPACE}::{op}", device_type, dtype)
+            torch.library.register_autocast(add_op_namespace_prefix(op), device_type, dtype)
 
 
-_load_c_extension()
-_register_autocast()
+def _op_namespace() -> str:
+    if importlib.util.find_spec(f"{__package__}._ops") is not None:
+        return importlib.import_module(f"{__package__}._ops").ops.name
+    _load_c_extension()
+    return _NAMESPACE
 
-ops = getattr(torch.ops, _NAMESPACE)
+
+_namespace = _op_namespace()
+
+ops = getattr(torch.ops, _namespace)
 
 
 def add_op_namespace_prefix(op_name: str) -> str:
-    return f"{_NAMESPACE}::{op_name}"
+    return f"{_namespace}::{op_name}"
+
+
+_register_autocast()

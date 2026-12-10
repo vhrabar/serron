@@ -8,6 +8,7 @@ import pytest
 import torch
 
 import serron
+from serron.autograd import ops
 from serron.enums import BorderMode
 from serron.functional import BORDER_TO_INT
 from tests.conftest import flat_se, make_image
@@ -31,7 +32,7 @@ def low_precision_dtype(device: torch.device) -> torch.dtype:
 
 def raw_op(name: str, input_: torch.Tensor, kernel: torch.Tensor) -> torch.Tensor:
     """Call the registered operator directly, bypassing the autograd wrapper's dtype matching."""
-    op = getattr(torch.ops.serron, "erode" if name == "erosion" else "dilate")
+    op = getattr(ops, "erode" if name == "erosion" else "dilate")
     result: torch.Tensor = op(input_, kernel, REPLICATE, None)
     return result
 

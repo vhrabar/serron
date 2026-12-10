@@ -19,6 +19,7 @@ from tests.conftest import (
     make_image,
     make_se,
     reference,
+    requires_cpu_kernels,
     requires_cuda,
 )
 
@@ -117,6 +118,7 @@ def test_grad_input_is_a_permutation_of_grad_output(op: str, rng: torch.Generato
     torch.testing.assert_close(x.grad.sum(), go.sum())
 
 
+@requires_cpu_kernels
 @requires_cuda
 @pytest.mark.parametrize("wrt", ["input", "kernel"])
 @pytest.mark.parametrize("op", ALL_OPS)
@@ -192,6 +194,7 @@ def test_tie_break_keeps_the_lowest_offset(op: str, ksize: int, device: torch.de
     assert torch.equal(x.grad, expected)
 
 
+@requires_cpu_kernels
 @requires_cuda
 @pytest.mark.parametrize("op", PRIMITIVES)
 @pytest.mark.parametrize("ksize", [3, 21], ids=["direct", "separable"])
