@@ -1,0 +1,25 @@
+.seo-breadcrumbs ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+  font-size: var(--font-size--small);
+  color: var(--color-foreground-secondary);
+}
+
+.seo-breadcrumbs li + li::before {
+  content: "›";
+  margin-right: 0.25rem;
+}
+
+.seo-breadcrumbs a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.seo-breadcrumbs a:hover {
+  color: var(--color-brand-content);
+  text-decoration: underline;
+}

@@ -5,12 +5,14 @@ on:
     branches: [dev]
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: read
 
 jobs:
   python:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -41,6 +43,7 @@ jobs:
 
   # The release workflows read and rewrite CHANGELOG.md, so it has to stay in keep-a-changelog format.
   changelog:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -73,7 +76,21 @@ jobs:
           fi
           echo "Notes found under [Unreleased]."
 
+  torch-floor:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Check torch floor is consistent
+        run: scripts/lint.sh torch-floor
+
+      - name: Check packaged license copies
+        run: scripts/lint.sh license-copies
+
   clang-format:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository

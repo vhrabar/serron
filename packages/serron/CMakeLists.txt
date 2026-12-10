@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.24)
+cmake_minimum_required(VERSION 3.27)
 
 if(NOT DEFINED CMAKE_CUDA_COMPILER)
     if(DEFINED ENV{CUDA_HOME})
@@ -12,11 +12,13 @@ if(NOT DEFINED CMAKE_CUDA_COMPILER)
 endif()
 
 # CXX is always enabled; CUDA only when the backend is requested.
-project(morphottention LANGUAGES CXX)
+project(serron LANGUAGES CXX)
 
+# host: 23
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 set(Python_FIND_VIRTUALENV FIRST)
 
@@ -24,6 +26,7 @@ set(Python_FIND_VIRTUALENV FIRST)
 # shared objects that torch.ops.load_library dlopens; nothing needs the CPython headers or ABI.
 find_package(Python REQUIRED COMPONENTS Interpreter)
 
+# The GPU backends, each on by default when its compiler is found; cmake/cuda.cmake and cmake/rocm.cmake build them
 include(CheckLanguage)
 check_language(CUDA)
 if(CMAKE_CUDA_COMPILER)
@@ -33,109 +36,103 @@ else()
 endif()
 option(SERRON_CUDA "Build the CUDA backend (requires nvcc)" ${_serron_cuda_default})
 
-if(SERRON_CUDA)
-    enable_language(CUDA)
-    #  20 device
-    set(CMAKE_CUDA_STANDARD 20)
-    set(CMAKE_CUDA_STANDARD_REQUIRED ON)
-    set(CMAKE_CUDA_SEPARABLE_COMPILATION OFF)
-
-    if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES)
-        set(CMAKE_CUDA_ARCHITECTURES 75-real 80-real 86-real 89-real 90-real 100-real 120-real 120-virtual)
-    endif()
-    if(NOT DEFINED TORCH_CUDA_ARCH_LIST)
-        set(TORCH_CUDA_ARCH_LIST "7.5;8.0;8.6;8.9;9.0;10.0;12.0+PTX")
-    endif()
-    message(STATUS "serron: building with CUDA backend (arch ${CMAKE_CUDA_ARCHITECTURES})")
+set(SERRON_ROCM_ROOT "" CACHE PATH "ROCm install path; else ROCM_PATH, HIP_PATH or /opt/rocm")
+# The compiler decides release: its install root also supplies the headers and device libraries.
+if(SERRON_ROCM_ROOT)
+    find_program(SERRON_HIPCC hipcc HINTS "${SERRON_ROCM_ROOT}/bin" NO_DEFAULT_PATH)
 else()
-    message(STATUS "serron: building C++ only (no CUDA backend)")
+    find_program(SERRON_HIPCC hipcc HINTS ENV ROCM_PATH ENV HIP_PATH PATHS /opt/rocm PATH_SUFFIXES bin)
 endif()
-
-set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
-
-execute_process(
-        COMMAND ${Python_EXECUTABLE} -c "import torch; print(torch.utils.cmake_prefix_path)"
-        OUTPUT_VARIABLE TORCH_CMAKE_PREFIX
-        OUTPUT_STRIP_TRAILING_WHITESPACE
-)
-list(APPEND CMAKE_PREFIX_PATH "${TORCH_CMAKE_PREFIX}")
-find_package(Torch REQUIRED CONFIG)
-
+if(SERRON_HIPCC AND UNIX)
+    set(_serron_rocm_default ON)
+else()
+    set(_serron_rocm_default OFF)
+endif()
+option(SERRON_ROCM "Build the ROCm backend (requires hipcc)" ${_serron_rocm_default})
 
 execute_process(
-        COMMAND ${Python_EXECUTABLE} -c "import pathlib, torch; print(pathlib.Path(torch.__file__).resolve().parent / 'lib')"
-        OUTPUT_VARIABLE TORCH_LIB_DIR
+        COMMAND ${Python_EXECUTABLE} -c "import pathlib, torch; print(pathlib.Path(torch.__file__).resolve().parent.as_posix())"
+        OUTPUT_VARIABLE TORCH_INSTALL_PREFIX
         OUTPUT_STRIP_TRAILING_WHITESPACE
 )
+set(TORCH_LIB_DIR "${TORCH_INSTALL_PREFIX}/lib")
 if(NOT EXISTS "${TORCH_LIB_DIR}")
     message(FATAL_ERROR "Could not locate torch lib dir at: ${TORCH_LIB_DIR}")
 endif()
+
+set(TORCH_INCLUDE_DIRS "${TORCH_INSTALL_PREFIX}/include")
+find_library(SERRON_TORCH_CPU_LIBRARY torch_cpu PATHS "${TORCH_LIB_DIR}" NO_DEFAULT_PATH REQUIRED)
 
 execute_process(
         COMMAND ${Python_EXECUTABLE} -c "import torch; print(torch.__version__.split('+')[0])"
         OUTPUT_VARIABLE SERRON_TORCH_VERSION
         OUTPUT_STRIP_TRAILING_WHITESPACE
 )
-if(SERRON_CUDA)
-    set(SERRON_WITH_CUDA_PY True)
-else()
-    set(SERRON_WITH_CUDA_PY False)
-endif()
-# Restrict the extension to the torch stable ABI
-option(SERRON_STABLE_ABI "Build against the torch stable ABI only" ON)
 
-# Lowest torch release the stable ABI is targeted at
+# The extension uses only the torch stable ABI, so it loads on this torch release and every later one
 set(SERRON_TORCH_TARGET "2.13" CACHE STRING "Minimum torch version to target, major.minor")
 
-if(SERRON_STABLE_ABI)
-    # TORCH_TARGET_VERSION is (major << 56) | (minor << 48);
-    string(REPLACE "." ";" _serron_target_parts "${SERRON_TORCH_TARGET}")
-    list(LENGTH _serron_target_parts _serron_target_len)
-    if(_serron_target_len LESS 2)
-        message(FATAL_ERROR "SERRON_TORCH_TARGET must be major.minor, got '${SERRON_TORCH_TARGET}'")
+# TORCH_TARGET_VERSION is (major << 56) | (minor << 48);
+string(REPLACE "." ";" _serron_target_parts "${SERRON_TORCH_TARGET}")
+list(LENGTH _serron_target_parts _serron_target_len)
+if(_serron_target_len LESS 2)
+    message(FATAL_ERROR "SERRON_TORCH_TARGET must be major.minor, got '${SERRON_TORCH_TARGET}'")
+endif()
+list(GET _serron_target_parts 0 _serron_target_major)
+list(GET _serron_target_parts 1 _serron_target_minor)
+math(EXPR SERRON_TORCH_TARGET_HEX
+        "(${_serron_target_major} << 56) | (${_serron_target_minor} << 48)" OUTPUT_FORMAT HEXADECIMAL)
+message(STATUS "serron: stable ABI only, targeting torch ${SERRON_TORCH_TARGET} "
+        "(TORCH_TARGET_VERSION=${SERRON_TORCH_TARGET_HEX}ULL)")
+
+# What every compiled target shares; called right after a target is made, so these include directories come after
+# the target's own.
+function(serron_compile_settings target)
+    # The nvcc flags torch's CMake config used to add to CMAKE_CUDA_FLAGS; the torch headers need relaxed constexpr.
+    target_compile_options(${target} PRIVATE
+            "$<$<COMPILE_LANG_AND_ID:CUDA,NVIDIA>:SHELL:-Xcudafe --diag_suppress=cc_clobber_ignored,--diag_suppress=field_without_dll_interface,--diag_suppress=base_class_has_different_dll_interface,--diag_suppress=dll_interface_conflict_none_assumed,--diag_suppress=dll_interface_conflict_dllexport_assumed,--diag_suppress=bad_friend_decl>"
+            $<$<COMPILE_LANG_AND_ID:CUDA,NVIDIA>:--expt-relaxed-constexpr>
+            $<$<COMPILE_LANG_AND_ID:CUDA,NVIDIA>:--expt-extended-lambda>
+            $<$<COMPILE_LANG_AND_ID:CUDA,NVIDIA>:--threads=${SERRON_CUDA_NVCC_THREADS}>
+            $<$<AND:$<COMPILE_LANG_AND_ID:CUDA,NVIDIA>,$<CONFIG:Debug>>:-lineinfo>
+            $<$<AND:$<COMPILE_LANG_AND_ID:CUDA,NVIDIA>,$<CONFIG:Debug>,$<BOOL:${CUDA_SANITIZE}>>:-G>
+    )
+
+    target_compile_definitions(${target} PRIVATE
+            TORCH_STABLE_ONLY
+            TORCH_TARGET_VERSION=${SERRON_TORCH_TARGET_HEX}ULL
+    )
+
+    if(MSVC)
+        target_compile_options(${target} PRIVATE
+                $<$<COMPILE_LANGUAGE:CXX>:/Zc:preprocessor>
+                $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=/Zc:preprocessor>
+        )
     endif()
-    list(GET _serron_target_parts 0 _serron_target_major)
-    list(GET _serron_target_parts 1 _serron_target_minor)
-    math(EXPR SERRON_TORCH_TARGET_HEX
-            "(${_serron_target_major} << 56) | (${_serron_target_minor} << 48)" OUTPUT_FORMAT HEXADECIMAL)
-    message(STATUS "serron: stable ABI only, targeting torch ${SERRON_TORCH_TARGET} "
-            "(TORCH_TARGET_VERSION=${SERRON_TORCH_TARGET_HEX}ULL)")
-endif()
 
-if(SERRON_STABLE_ABI)
-    set(SERRON_STABLE_ABI_PY True)
-else()
-    set(SERRON_STABLE_ABI_PY False)
-endif()
-
-configure_file(cmake/_build_info.py.in "${CMAKE_CURRENT_BINARY_DIR}/_build_info.py" @ONLY)
-
-if(SERRON_CUDA)
-    find_package(CUDAToolkit REQUIRED)
-endif()
+    target_include_directories(${target} PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/csrc
+            ${CMAKE_CURRENT_SOURCE_DIR}/csrc/compat
+            ${TORCH_INCLUDE_DIRS}
+    )
+endfunction()
 
 # _C holds the op schemas and the CPU kernels and links only torch_cpu/c10, so it loads on CPU-only torch.
-# _C_cuda holds the CUDA kernels and is loaded on top of it only when torch has CUDA.
+# _C_cuda and _C_rocm hold the GPU kernels and are loaded on top of it only when torch has that backend.
 add_library(_C SHARED
         torch-ext/torch_binding.cpp
         csrc/cpu/morphology/operators.cpp
         csrc/cpu/morphology/backward.cpp
 )
+serron_compile_settings(_C)
+target_link_libraries(_C PRIVATE "${SERRON_TORCH_CPU_LIBRARY}")
 set(_serron_targets _C)
-
-if(SERRON_CUDA)
-    add_library(_C_cuda SHARED
-            csrc/cuda/bindings.cpp
-            csrc/cuda/morphology/operators.cu
-            csrc/cuda/morphology/backward.cu
-    )
-    list(APPEND _serron_targets _C_cuda)
-endif()
 
 # Headers are listed only so IDEs index them; they are not compiled on their own.
 set(_serron_headers
         csrc/ops.h
         torch-ext/torch_binding.h
+        csrc/morph_algorithm.h
         csrc/compat/acc_type.h
         csrc/compat/check.h
         csrc/compat/flatness.h
@@ -149,58 +146,51 @@ set(_serron_headers
 set_source_files_properties(${_serron_headers} PROPERTIES HEADER_FILE_ONLY TRUE)
 target_sources(_C PRIVATE ${_serron_headers})
 
+# The headers both GPU backends build; each backend adds its own runtime layer
+set(_serron_gpu_headers
+        csrc/compat/atomic.cuh
+        csrc/gpu/utils/backend.h
+        csrc/gpu/utils/border_mode.h
+        csrc/gpu/utils/boundaries.cuh
+        csrc/gpu/utils/declarations.h
+        csrc/gpu/utils/device_runtime.h
+        csrc/gpu/utils/launch.h
+        csrc/gpu/utils/shuffle.cuh
+        csrc/gpu/utils/smem.h
+        csrc/gpu/morphology/algorithm.h
+        csrc/gpu/morphology/arg_tap.h
+        csrc/gpu/morphology/entry_points.h
+        csrc/gpu/morphology/enums.h
+        csrc/gpu/morphology/kernel_tables.h
+        csrc/gpu/morphology/ops_policy.cuh
+        csrc/gpu/morphology/scan.cuh
+        csrc/gpu/morphology/separable.h
+        csrc/gpu/morphology/thresholds.h
+)
+
 if(SERRON_CUDA)
-    set(_serron_cuda_headers
-            csrc/cuda/utils/boundaries.cuh
-            csrc/cuda/utils/declarations.cuh
-            csrc/compat/atomic.cuh
-            csrc/compat/cuda_launch_check.cuh
-            csrc/cuda/utils/smem.cuh
-            csrc/cuda/morphology/enums.cuh
-            csrc/cuda/morphology/ops_policy.cuh
-            csrc/cuda/morphology/scan.cuh
-            csrc/cuda/morphology/separable.cuh
-    )
-    set_source_files_properties(${_serron_cuda_headers} PROPERTIES HEADER_FILE_ONLY TRUE)
-    target_sources(_C_cuda PRIVATE ${_serron_cuda_headers})
+    include(cmake/cuda.cmake)
+else()
+    message(STATUS "serron: building C++ only (no CUDA backend)")
+endif()
+if(SERRON_ROCM)
+    include(cmake/rocm.cmake)
 endif()
 
-set(SERRON_CUDA_NVCC_THREADS 1 CACHE STRING "nvcc --threads (per-.cu arch parallelism)")
-
-# -lineinfo on Debug; full device debug (-G) only when explicitly sanitizing.
-option(CUDA_SANITIZE "Build device code with -G for compute-sanitizer" OFF)
-
+if(SERRON_CUDA)
+    set(SERRON_WITH_CUDA_PY True)
+else()
+    set(SERRON_WITH_CUDA_PY False)
+endif()
+if(SERRON_ROCM)
+    set(SERRON_WITH_ROCM_PY True)
+else()
+    set(SERRON_WITH_ROCM_PY False)
+endif()
+configure_file(cmake/_build_info.py.in "${CMAKE_CURRENT_BINARY_DIR}/_build_info.py" @ONLY)
 
 foreach(_target IN LISTS _serron_targets)
-    # No "lib" prefix: the loader looks for _C / _C_cuda by those exact stems. No CPython tag either, which is
-    # what makes one wheel usable on every interpreter.
     set_target_properties(${_target} PROPERTIES PREFIX "")
-
-    target_compile_options(${_target} PRIVATE
-            $<$<COMPILE_LANG_AND_ID:CUDA,NVIDIA>:--threads=${SERRON_CUDA_NVCC_THREADS}>
-            $<$<AND:$<COMPILE_LANG_AND_ID:CUDA,NVIDIA>,$<CONFIG:Debug>>:-lineinfo>
-            $<$<AND:$<COMPILE_LANG_AND_ID:CUDA,NVIDIA>,$<CONFIG:Debug>,$<BOOL:${CUDA_SANITIZE}>>:-G>
-    )
-
-    if(SERRON_STABLE_ABI)
-        target_compile_definitions(${_target} PRIVATE
-                TORCH_STABLE_ONLY
-                TORCH_TARGET_VERSION=${SERRON_TORCH_TARGET_HEX}ULL
-        )
-    endif()
-
-    if(MSVC)
-        target_compile_options(${_target} PRIVATE
-                $<$<COMPILE_LANGUAGE:CXX>:/Zc:preprocessor>
-                $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=/Zc:preprocessor>
-        )
-    endif()
-
-    target_include_directories(${_target} PRIVATE
-            ${CMAKE_CURRENT_SOURCE_DIR}/csrc
-            ${CMAKE_CURRENT_SOURCE_DIR}/csrc/compat
-            ${TORCH_INCLUDE_DIRS}
-    )
 
     if(NOT WIN32)
         set_target_properties(${_target} PROPERTIES
@@ -210,12 +200,6 @@ foreach(_target IN LISTS _serron_targets)
     endif()
 endforeach()
 
-target_link_libraries(_C PRIVATE "$<TARGET_FILE:torch_cpu>")
-
-if(SERRON_CUDA)
-    target_include_directories(_C_cuda PRIVATE ${CUDAToolkit_INCLUDE_DIRS})
-    target_link_libraries(_C_cuda PRIVATE "$<TARGET_FILE:torch_cpu>" CUDA::cudart)
-endif()
-
-install(TARGETS ${_serron_targets} LIBRARY DESTINATION serron)
+# On Windows the .dll is a RUNTIME artifact, which would otherwise land in bin/ outside the package.
+install(TARGETS ${_serron_targets} LIBRARY DESTINATION serron RUNTIME DESTINATION serron)
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/_build_info.py" DESTINATION serron)

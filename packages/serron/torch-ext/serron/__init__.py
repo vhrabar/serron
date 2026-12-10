@@ -1,5 +1,5 @@
 """
-Serron: CUDA-accelerated mathematical morphology for PyTorch.
+Serron: differentiable mathematical morphology for PyTorch on CUDA, ROCm and CPU.
 """
 
 from __future__ import annotations
@@ -8,6 +8,7 @@ from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _version
 
 from . import functional, structuring_element
+from ._autotune import autotune, calibrate
 from .enums import BorderMode, Operation
 from .functional import (
     black_hat,
@@ -35,7 +36,9 @@ __all__ = [
     "Opening2d",
     "Operation",
     "__version__",
+    "autotune",
     "black_hat",
+    "calibrate",
     "closing",
     "dilation",
     "erosion",

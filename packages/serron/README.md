@@ -1,11 +1,11 @@
 # Serron
 
-Mathematical Morphology module for PyTorch (CUDA), providing differentiable operators and learnable network layers.
+Mathematical Morphology module for PyTorch (CUDA and ROCm), providing differentiable operators and learnable network layers.
 
 ## Install
 
 One prebuilt wheel per platform covers every supported interpreter, on Linux (x86_64,
-aarch64) and Windows (x86_64).
+aarch64) and Windows (x86_64, ARM64).
 
 ```bash
 pip install serron
@@ -16,12 +16,28 @@ every later release (`torch>=2.13`) rather than only the minor it was compiled a
 wheel carries no CPython tag either, because the compiled libraries use no CPython API.
 
 Wheels load on both CUDA and CPU-only torch builds; the CUDA kernels are only loaded when
-the installed torch has CUDA. The CUDA build requires a torch built against CUDA 13.
+the installed torch has CUDA. The CUDA kernels work with a torch built against CUDA 12 or
+CUDA 13: they bind to the NVIDIA driver at runtime rather than linking a CUDA runtime, so the
+only requirement is a driver supporting CUDA 12.0 or newer (R525 / 525.60.13 on Linux,
+528.33 on Windows).
+
+On AMD GPUs (Linux x86_64), the wheel also carries a ROCm library, used when the installed torch is a ROCm 10 build. It loads one kernel image per GPU: the GPU's own architecture where one is embedded (`gfx90a`, `gfx942`, `gfx950`, `gfx1100`, `gfx1201`), else its family's generic image (`gfx10-3-generic` for gfx1030–gfx1036, `gfx11-generic` for gfx1100–gfx1103 and gfx1150–gfx1154, `gfx12-generic` for gfx1200 and gfx1201), else a portable SPIR-V image that the runtime compiles for the GPU. The library links no HIP runtime; it uses the one torch already loaded. Set `SERRON_ROCM_FORCE_SPIRV=1` to use the portable image even where a native or family image exists.
+
+Each kernel file (forward, backward) loads on its first call in a process. On a gfx1036 iGPU with ROCm 10.0, its family image loads in 2–3 ms. The SPIR-V image takes about a second per file the first time it is compiled on a machine (0.9 s forward, 1.2 s backward), then 5–6 ms once the runtime has cached the compiled code in `~/.cache/comgr` (`AMD_COMGR_CACHE_DIR` moves it).
+
+On gfx1036 iGPUs (the graphics in Ryzen 7000 and 9000 desktop CPUs), a bug in AMD's driver can lose a kernel's results when the GPU idles for a fraction of a millisecond before the next operation ([ROCm/rocm-systems#13469](https://github.com/ROCm/rocm-systems/issues/13469)). Setting `AMD_OPT_FLUSH=0` avoids it.
+
+| Backend | Platforms                          | Torch build                  | Kernels                                                         |
+|---------|------------------------------------|------------------------------|-----------------------------------------------------------------|
+| CUDA    | Linux (x86_64, aarch64), Windows (x86_64) | CUDA 12 or 13 | native for compute capability 7.5 to 12.0, PTX for 12.0 and up |
+| CUDA    | Windows (ARM64)                    | CUDA 13 (NVIDIA's `+cu134` torch) | native for compute capability 8.9, 10.0 and 12.0, PTX for 12.0 and up |
+| ROCm    | Linux (x86_64)                     | ROCm 10| native for `gfx90a`, `gfx942`, `gfx950`, `gfx1100`, `gfx1201`; family images for the rest of gfx103x, gfx11 and gfx12; portable SPIR-V for the rest |
+| CPU     | Linux, Windows                     | any                          | C++                                                             |
 
 ## Usage
 
-Serron works on standard PyTorch tensors laid out as `(N, C, H, W)` and living on a CUDA
-or CPU device.
+Serron works on standard PyTorch tensors laid out as `(N, C, H, W)` and living on a CUDA,
+ROCm or CPU device (ROCm devices are also addressed as `"cuda"` in torch).
 
 ### Functional operators
 
@@ -136,10 +152,51 @@ accepts any positive integer. The default differs per backend because it marks w
 separable path starts beating the 2-D one, and that point is not the same on both: `11` on
 CUDA, `5` on CPU, where there is no tiled 2-D kernel to soften the `kH × kW` window.
 
+### Calibrating for your GPU
+
+The default window length is a compromise: where the separable path starts winning differs per GPU, dtype and
+between the forward and the backward pass. serron ships measured values for the architectures someone has
+calibrated (compute capability 12.0 so far), so those start out right. For any other GPU, or to measure your own,
+`serron.calibrate()` times it on the GPU in front of you:
+
+```python
+import serron
+
+serron.calibrate()
+```
+
+The result applies to the running process and is saved under `$SERRON_CACHE_DIR` (default `~/.cache/serron`),
+keyed by GPU, CUDA version and serron version. Later processes load it on their first CUDA op, so `calibrate()`
+only has to run once. Pass `force=True` to measure again, or `dtypes=[...]` to choose the element types.
+What applies, in order: `SERRON_SEPARABLE_MIN_K`, then what `calibrate()` saved on this machine, then the shipped
+values for the GPU's compute capability, then the built-in default of 11 (5 on CPU).
+
+### Tuning for shapes
+
+`calibrate()` moves one threshold. To time every algorithm, warm them up ahead of time:
+
+```python
+serron.autotune(shapes=[(8, 3, 512, 512), (16, 3, 1024, 1024)], ks=[7, 15, 31])
+```
+
+Each combination of shape, window length, dtype and structuring-element kind is timed forward and backward on
+scratch tensors, so none of your tensors are touched. A winner replaces the built-in choice only where it is at least
+5% faster. A tuning also serves shapes within a factor of two in `N*C*H*W`, and inputs of up to 65536 elements (`1x1x256x256`) are left
+to the built-in choice because they are bound by launch latency. Results are saved with the calibration and loaded on
+the first CUDA op of a later process. Nothing is ever tuned while a CUDA graph is being captured.
+
+`SERRON_AUTOTUNE` controls this:
+
+| Value          | Effect                                                                                          |
+|----------------|-------------------------------------------------------------------------------------------------|
+| unset          | Load saved results; never tune on its own                                                       |
+| `1`            | Also tune a problem the first time it is seen. That one call pays for it (about 0.2–0.6 s)      |
+| `0`            | Ignore saved and shipped results and use the built-in choice                                    |
+
 ### The separable path
 
 Splitting a flat `kH × kW` window into a `1 × kW` row pass and a `kH × 1` column pass
-already drops the per-pixel work from `kH × kW` to `kH + kW`, and the Van Herk–Gil–Werman algorithm 
+already drops the per-pixel work from `kH × kW` to `kH + kW`, and the Van Herk–Gil–Werman algorithm
 drops it further to a constant three operations per ouput, no matter the sequence length.
 
 On CUDA both scans sit in shared memory. A chunk at least a warp wide gets a warp to
@@ -188,17 +245,27 @@ cd serron
 
 `torch` is pulled from a specific wheel index via mutually-exclusive dependency groups,
 one per backend and end of the supported range: `cu132` / `cpu` at the oldest torch the
-kernels target, `cu132-newest` / `cpu-newest` at the current release. `cu132-newest` is
-enabled by default, so plain `uv sync` gives the CUDA 13.2 build against the newest torch.
-Because the groups conflict, selecting another one means turning the default off, which
-`--no-default-groups` does in one step:
+kernels target, `cu132-newest` / `cpu-newest` at the current release. Only `dev` is enabled
+by default, so a torch group is always chosen explicitly. `cu134` (x86_64 and AMD64) and the
+`rocm-<arch>` groups (Linux x86_64, one per GPU architecture) follow the same rule.
+`--no-default-groups` keeps the command independent of whatever is enabled by default:
 
 ```bash
-uv sync                                                   # CUDA, newest torch
+uv sync --no-default-groups --group dev --group cu132-newest # CUDA, newest torch
 uv sync --no-default-groups --group dev --group cpu-newest # CPU-only, newest torch
 uv sync --no-default-groups --group dev --group cu132      # CUDA, oldest supported torch
 uv sync --no-default-groups --group dev --group cpu        # CPU-only, oldest supported torch
 ```
+
+On Windows on ARM, the `cu134-win-arm64` group pulls NVIDIA's `+cu134` torch wheels from
+`https://pypi.nvidia.com/nvtorch_oot/`.
+
+```bash
+uv sync --no-default-groups --group dev --group cu134-win-arm64 # Windows on ARM, CUDA 13.4
+```
+
+On Linux x86_64, AMD GPUs use `rocm-<arch code>` groups: `rocm-gfx90a`, `rocm-gfx942`, `rocm-gfx950`,
+`rocm-gfx1036`, `rocm-gfx1100`, `rocm-gfx1201`.
 
 ### Building the wheel
 
@@ -209,8 +276,19 @@ uv sync --no-install-workspace
 uv build --package serron --wheel --no-build-isolation
 ```
 
+The ROCm library is built next to it whenever `hipcc` is found, the same way the CUDA one needs `nvcc`: from
+`SERRON_ROCM_ROOT`, `ROCM_PATH` or `HIP_PATH`, else on `PATH`. Pass `-DSERRON_ROCM=OFF` to skip it. No GPU is
+needed to build. Use ROCm 10.0's `hipcc` (the `rocm-sdk-core==10.0.*` pip package works): the compiler must not
+be newer than the ROCm runtime that loads the portable image, and torch's ROCm 10 wheels bring 10.0.
+`SERRON_ROCM_ARCHS` sets the native architecture list:
+
+```bash
+CMAKE_ARGS="-DSERRON_ROCM_ARCHS=gfx942;gfx1100" uv build --package serron --wheel --no-build-isolation
+scripts/check_rocm_linkage.sh dist/serron-*.whl
+```
+
 On a GPU-less machine, sync the CPU torch build instead; the extension then builds
-C++ only (no `nvcc` required):
+C++ only (no `nvcc` or `hipcc` required):
 
 ```bash
 uv sync --no-install-workspace --no-default-groups --group dev --group cpu-newest

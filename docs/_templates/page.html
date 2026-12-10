@@ -1,0 +1,38 @@
+{% extends "!page.html" %}
+{% block extrahead %}
+  {{ super() }}
+  {%- if seo %}
+  {%- if seo.verification %}
+  <meta name="google-site-verification" content="{{ seo.verification|e }}" />
+  {%- endif %}
+  <meta name="description" content="{{ seo.description|e }}" />
+  <meta name="keywords" content="{{ seo.keywords|e }}" />
+  <meta name="author" content="{{ seo.author|e }}" />
+  <meta name="robots" content="index, follow" />
+  <meta property="og:type" content="{{ seo.type }}" />
+  <meta property="og:site_name" content="{{ seo.site_name|e }}" />
+  <meta property="og:title" content="{{ seo.title|e }}" />
+  <meta property="og:description" content="{{ seo.description|e }}" />
+  <meta property="og:url" content="{{ seo.url|e }}" />
+  <meta property="og:locale" content="en_US" />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="{{ seo.title|e }}" />
+  <meta name="twitter:description" content="{{ seo.description|e }}" />
+  <script type="application/ld+json">{{ seo.jsonld }}</script>
+  {%- else %}
+  <meta name="robots" content="noindex, follow" />
+  {%- endif %}
+{% endblock %}
+{% block content %}
+  {%- if seo and seo.breadcrumbs %}
+  <nav class="seo-breadcrumbs" aria-label="Breadcrumb">
+    <ol>
+      {%- for name, link in seo.breadcrumbs %}
+      <li><a href="{{ link|e }}">{{ name|e }}</a></li>
+      {%- endfor %}
+      <li aria-current="page">{{ seo.current|e }}</li>
+    </ol>
+  </nav>
+  {%- endif %}
+  {{ super() }}
+{% endblock %}

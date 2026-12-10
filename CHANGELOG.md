@@ -6,15 +6,129 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Added
+
+- AMD GPUs without a native kernel image load their family's generic image (`gfx10-3-generic`, `gfx11-generic`, `gfx12-generic`) instead of compiling the portable SPIR-V one. Radeon RX 6000, 7000 and 9000 cards and Ryzen APU graphics outside the five native architectures skip the SPIR-V compile, which takes about a second per kernel file the first time on a machine. `SERRON_ROCM_GENERIC_ARCHS` sets the family targets; the default adds about 170 KiB to the wheel (#104).
+- The `selected_image_target` op (`serron._algorithms.selected_image_target`) reports which kernel image the ROCm backend loads on a GPU (#104).
+
+### Changed
+
+- The CMake build is split in three: `CMakeLists.txt` finds the compilers and holds the `SERRON_CUDA` and `SERRON_ROCM` switches, and `cmake/cuda.cmake` and `cmake/rocm.cmake` build each backend. The build commands and the CPU and CUDA libraries are unchanged.
+- The ROCm kernel images and the tables that list them are built by an assembly file, `csrc/rocm/utils/kernel_images.S`, instead of a C++ file that CMake generated. The embedded images are unchanged.
+- Each AMD GPU loads the kernel image for its own architecture, and its own copy of the kernels, the first time an op runs on it. A machine with different AMD GPUs used to load the portable SPIR-V image on all of them (#107).
+
+### Removed
+
+- The `SERRON_STABLE_ABI` CMake option. serron is only built against the torch stable ABI, as the wheels already were, so `-DSERRON_STABLE_ABI=OFF` no longer builds against the full torch C++ API; CMake ignores it with an unused-variable warning.
+
+### Fixed
+
+- Inputs with more than 65535 images (`N*C`), or with images more than 65535 pixels high or wide, run with every algorithm. The tiled and separable kernels put the images, and the rows or columns of an image, on the launch grid's y and z, which CUDA caps at 65535, so on NVIDIA GPUs the launch failed with `invalid argument`. A grid over the device's limit is now split into launches the device accepts; inputs under the limit launch one grid, as before (#106).
+
+## [0.6.1] - 2026-11-29
+
+### Added
+
+- Documentation on Read the Docs at https://serron.readthedocs.io/: install, usage, tuning, implementation and
+    building guides, and an API reference generated from the docstrings.(#90).
+
+### Fixed
+
+- The docstrings of the morphology operators, the structuring-element builders, `BorderMode` and the learnable layers
+    give shapes, the kernel layout, the anchor tap, gradient behaviour and the errors raised. `opening`, `closing` and
+    `gradient` no longer say they return a top-hat tensor, and the layers document their constructor parameters (#90).
+- The README described `BorderMode.CONSTANT` as padding with a constant. Out-of-image taps are left out of the window,
+    as if the image were padded with `+inf` for an erosion and `-inf` for a dilation; the behaviour is unchanged (#90).
+- Building from source on Windows ARM64 no longer fails in `uv sync`: the lock had leaked resolved PyPI packages such as
+    `numpy` and `markupsafe` from AMD's ROCm index, which has no Windows ARM64 wheels. That index is now declared
+    explicit, so only packages pinned to it resolve from it.
+
+## [0.6.0] - 2026-11-20
+
+### Added
+
+- ROCm backend for AMD GPUs on Linux x86_64 (#67). The wheel carries a second library, `_C_rocm`, which serron loads
+    instead of `_C_cuda` when the installed torch is a ROCm 10 build. The kernels are built
+    when the wheel is built, not on the user's machine: one native image per architecture (`gfx90a`, `gfx942`,
+    `gfx950`, `gfx1100`, `gfx1201`) and one portable SPIR-V image for every other GPU (#72). The library links no HIP
+    runtime and uses the one torch already loaded (#73, #74).
+- `SERRON_ROCM_FORCE_SPIRV=1` makes the ROCm backend use the portable image where a native one exists (#72).
+- Calibration fingerprints and shipped seeds accept AMD architectures (`gfx942`, ...) next to CUDA compute
+    capabilities, so the two cannot share a cache entry. CUDA fingerprints are unchanged (#74).
+- Building from source builds the ROCm library whenever `hipcc` is found (`SERRON_ROCM_ROOT`, `ROCM_PATH`,
+    `HIP_PATH` or `PATH`), the way the CUDA one needs `nvcc`. Use ROCm 10.0's compiler, which must not be newer than
+    the runtime that loads the portable image. `-DSERRON_ROCM=OFF` skips it, `SERRON_ROCM_ARCHS` sets the native
+    architecture list (#73).
+- `rocm-gfx90a`, `rocm-gfx942`, `rocm-gfx950`, `rocm-gfx1036`, `rocm-gfx1100` and `rocm-gfx1201` dependency groups pull
+    torch's ROCm 10.0 wheels.
+- CI builds the ROCm library and checks its linkage and embedded kernel images on every change, and the release
+    workflow builds it into the Linux x86_64 wheel (#73, #75).
+
+### Changed
+
+- The separable scans no longer assume a warp of 32 lanes, so they also run on wave64 GPUs (checked on an MI300X).
+- The kernel sources moved to `csrc/gpu`, shared by the CUDA and ROCm builds, and the host launch code sits behind a
+    common driver layer (#69, #71). The CUDA behaviour is unchanged.
+
+## [0.5.2] - 2026-11-13
+
+### Added
+
+- `serron.calibrate()` measures, per GPU, dtype and pass (forward or backward), the window length from which the
+    separable path beats the 2-D kernels, applies it and saves it under `$SERRON_CACHE_DIR` (default
+    `~/.cache/serron`). Saved results load on the first CUDA op of a later process; `SERRON_AUTOTUNE=0` skips that
+    and `SERRON_SEPARABLE_MIN_K` still overrides everything (#66).
+- Measured separable thresholds ship with the library, keyed by compute capability, so a GPU someone has already
+    calibrated starts out with the right algorithm instead of the one-size default. Compute capability 12.0 (RTX 50
+    series) is included. A calibration saved on the machine overrides them key by key, `SERRON_SEPARABLE_MIN_K`
+    overrides both, and `SERRON_AUTOTUNE=0` ignores them. `python -m benchmarks.make_seed_table` records another
+    architecture, and `--check` tells whether the shipped values still hold (#66).
+- `serron.autotune(shapes=[...])` times every feasible algorithm on given input shapes and remembers the winner per
+    problem, used only where it beats the built-in choice by 5%. `SERRON_AUTOTUNE=1` does the same lazily, the first
+    time a problem is seen; it is off by default. Nothing is tuned during CUDA graph capture or for inputs of up to 65536
+    elements (#66).
+- The compiled ops take an `algo` argument to force the element-wise, tiled or separable kernels, and raise when the
+    forced one cannot run on the problem (#66).
+
+### Fixed
+
+- The float16 and bfloat16 backward of `erode` / `dilate` accumulates gradients in float and rounds once at the end,
+     instead of using half atomics, which made it 8-60x slower than float32 (#77).
+
+## [0.5.1] - 2026-10-19
+
+### Added
+
+- Windows on ARM (`win_arm64`) wheels, built with CUDA 13.4 against NVIDIA's `+cu134` torch from
+    `https://pypi.nvidia.com/nvtorch_oot/`. Builds on Windows on ARM default to the
+    `89-real;100-real;120-real;120-virtual` arch list.
+
+### Changed
+
+- The build no longer calls `find_package(Torch)`. It only needs torch's headers and `torch_cpu`, and torch's
+    CMake config runs the legacy FindCUDA, which looks for `cudart` under `lib/x64` only and so fails against an
+    arm64 CUDA toolkit.
+
+## [0.5.0] - 2026-10-11
+
 ### Fixed
 
 - A wheel no longer fails to import on a torch minor other than the one it was built against. Installing serron
     built for torch 2.13 next to torch 2.14 raised
     `undefined symbol: _ZN3c104cuda29c10_cuda_check_implementationEiPKcS2_jb`, because the torch C++ ABI is not
     stable across minor releases and the metadata could only paper over it with an upper bound (#47).
+- The CUDA extension builds against torch 2.13, the declared floor. It included
+    `torch/headeronly/cuda/Atomic.h`, which first ships with torch 2.14; `csrc/compat/atomic.cuh` now provides the
+    atomic add for the four dtypes (#48).
+- Windows builds link torch's import library (`torch_cpu.lib`) instead of trying to link `torch_cpu.dll` (#48).
 
 ### Changed
 
+- The CUDA kernels no longer pin a CUDA major: one wheel loads next to a torch built against CUDA 12 or CUDA 13.
+    `_C_cuda` links neither `libcudart` nor `libcuda`; the kernels are embedded as fatbins, looked up by name and
+    launched through the CUDA driver API, which is opened at runtime. The requirement moves from a CUDA 13 torch
+    to an NVIDIA driver supporting CUDA 12.0 or newer (R525 / 525.60.13 on Linux, 528.33 on Windows), and the
+    release wheels are built with CUDA 12.9 (#48).
 - The compiled extensions are built against PyTorch's stable C++ ABI (`torch/csrc/stable`, `torch/headeronly`)
     rather than `at::` / `c10::` / `TORCH_LIBRARY`, so one wheel loads on torch 2.13 and every later release.
     The requirement is now `torch>=2.13` with no upper bound, where it was `torch>=2.14,<2.15`. Neither library
@@ -119,7 +233,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Added
 
-- CUDA backward kernels for `erode`/`dilate`, wired through new `_ErodeFunction`/`_DilateFunction` autograd bindings, 
+- CUDA backward kernels for `erode`/`dilate`, wired through new `_ErodeFunction`/`_DilateFunction` autograd bindings,
     so gradients now flow through `erosion`, `dilation`, and the composite ops (`opening`, `closing`, `gradient`, `top_hat`,
     `black_hat`) into both the input and the structuring element, including the learnable layers (`Erosion2d`, `Dilation2d`,
     `Opening2d`, `Closing2d`), which can now be optimized E2E (#13, #15). CUDA only for now; CPU tensors still raise on `.backward()`.
@@ -155,7 +269,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - Initial scaffolding: build system, operator registration and stubs for the planned alpha feature set (#1, #2).
 
-[Unreleased]: https://github.com/vhrabar/serron/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/vhrabar/serron/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/vhrabar/serron/compare/v0.6.0...v0.6.1
+[0.6.0]: https://github.com/vhrabar/serron/compare/v0.5.2...v0.6.0
+[0.5.2]: https://github.com/vhrabar/serron/compare/v0.5.1...v0.5.2
+[0.5.1]: https://github.com/vhrabar/serron/compare/v0.5.0...v0.5.1
+[0.5.0]: https://github.com/vhrabar/serron/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/vhrabar/serron/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/vhrabar/serron/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/vhrabar/serron/compare/v0.2.0...v0.3.0

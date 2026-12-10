@@ -14,7 +14,7 @@ from .enums import BorderMode
 
 
 class _MorphologyNd(nn.Module):
-    """Shared base: owns the learnable SE parameter."""
+    """Shared base: owns the learnable structuring element."""
 
     def __init__(
         self,
@@ -25,6 +25,16 @@ class _MorphologyNd(nn.Module):
         dtype: torch.dtype = torch.float32,
         device: torch.device | str | None = None,
     ) -> None:
+        """
+        The parameter ``weight`` has shape ``(channels, kernel_size, kernel_size)`` and starts at zero, a flat square
+        structuring element. Inputs are ``(N, channels, H, W)`` and outputs have the same shape.
+
+        :param channels: number of input channels ``C``; each channel learns its own structuring element.
+        :param kernel_size: side length of the square structuring element.
+        :param border: how taps that fall outside the image are read; see :class:`~serron.enums.BorderMode`.
+        :param dtype: floating element type of the parameter.
+        :param device: device to create the parameter on.
+        """
         super().__init__()
         self.channels = channels
         self.kernel_size = kernel_size
@@ -33,6 +43,7 @@ class _MorphologyNd(nn.Module):
         self.reset_parameters()
 
     def reset_parameters(self) -> None:
+        """Reset ``weight`` to zero, a flat square structuring element."""
         with torch.no_grad():
             self.weight.zero_()
 
@@ -42,32 +53,36 @@ class _MorphologyNd(nn.Module):
 
 
 class Erosion2d(_MorphologyNd):
-    """Learnable 2-D erosion layer."""
+    """Learnable 2-D erosion: :func:`serron.erosion` by a trained per-channel structuring element."""
 
     @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
+        """Erosion of ``x``, shape ``(N, channels, H, W)``, by ``weight``."""
         return F.erosion(x, self.weight, border=self.border)
 
 
 class Dilation2d(_MorphologyNd):
-    """Learnable 2-D dilation layer."""
+    """Learnable 2-D dilation: :func:`serron.dilation` by a trained per-channel structuring element."""
 
     @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
+        """Dilation of ``x``, shape ``(N, channels, H, W)``, by ``weight``."""
         return F.dilation(x, self.weight, border=self.border)
 
 
 class Opening2d(_MorphologyNd):
-    """Learnable 2-D opening layer."""
+    """Learnable 2-D opening: :func:`serron.opening` by a trained per-channel structuring element."""
 
     @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
+        """Opening of ``x``, shape ``(N, channels, H, W)``, by ``weight``."""
         return F.opening(x, self.weight, border=self.border)
 
 
 class Closing2d(_MorphologyNd):
-    """Learnable 2-D closing layer."""
+    """Learnable 2-D closing: :func:`serron.closing` by a trained per-channel structuring element."""
 
     @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
+        """Closing of ``x``, shape ``(N, channels, H, W)``, by ``weight``."""
         return F.closing(x, self.weight, border=self.border)

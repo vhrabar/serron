@@ -11,11 +11,14 @@ permissions:
 env:
   PACKAGE: serron
   PKG_DIR: packages/serron
-  CUDA_MAJOR_MINOR: "13-2"
-  # The wheels are py3-none, so one interpreter builds for all of them. 3.12 is requires-python's floor.
+  CUDA_VERSION: "12.9.1"
   BUILD_PYTHON_TAG: cp312-cp312
   BUILD_PYTHON: "3.12"
   TORCH_INDEX: https://download.pytorch.org/whl/cu132
+  ROCM_VERSION: "10.0.0"
+  ROCM_TORCH_INDEX: https://download.pytorch.org/whl/rocm10.0
+  WIN_ARM64_CUDA_VERSION: "13.4"
+  WIN_ARM64_TORCH_INDEX: https://pypi.nvidia.com/nvtorch_oot/
   PIP_RETRIES: "5"
   PIP_TIMEOUT: "60"
   PIP_RESUME_RETRIES: "5"
@@ -80,29 +83,54 @@ jobs:
           - arch: x86_64
             runner: ubuntu-latest
             container: quay.io/pypa/manylinux_2_28_x86_64
-            cuda_repo: rhel8/x86_64
           - arch: aarch64
             runner: ubuntu-24.04-arm
             container: quay.io/pypa/manylinux_2_28_aarch64
-            cuda_repo: rhel8/sbsa
     runs-on: ${{ matrix.runner }}
     container: ${{ matrix.container }}
+    env:
+      CC: /opt/rh/gcc-toolset-14/root/usr/bin/gcc
+      CXX: /opt/rh/gcc-toolset-14/root/usr/bin/g++
+      CUDAHOSTCXX: /opt/rh/gcc-toolset-14/root/usr/bin/g++
     steps:
       - uses: actions/checkout@v7
 
-      - name: Install CUDA toolkit
+      # The toolkit action runs its installer through sudo, which the manylinux image does not ship.
+      - name: Install sudo and host compiler
         run: |
-          dnf -y install dnf-plugins-core
-          dnf config-manager --add-repo \
-            "https://developer.download.nvidia.com/compute/cuda/repos/${{ matrix.cuda_repo }}/cuda-rhel8.repo"
-          dnf -y install "cuda-compiler-${CUDA_MAJOR_MINOR}" "cuda-libraries-devel-${CUDA_MAJOR_MINOR}"
+          dnf -y install sudo binutils gcc-toolset-14-gcc gcc-toolset-14-gcc-c++
+          mkdir -p /var/tmp/cuda-runfile
+
+      # TODO: return to Jimver/cudatollkit once the PR is merged to teh upstream
+      - name: Install CUDA toolkit
+        id: cuda-toolkit
+        uses: vhrabar/cuda-toolkit@temp
+        with:
+          cuda: ${{ env.CUDA_VERSION }}
+          method: local
+          linux-local-args: '["--toolkit", "--tmpdir=/var/tmp/cuda-runfile"]'
+          use-github-cache: false
+          log-file-suffix: "${{ matrix.arch }}.txt"
+
+      - name: Install ROCm
+        if: matrix.arch == 'x86_64'
+        uses: vhrabar/rocm-toolkit@v1.2.0
+        with:
+          version: ${{ env.ROCM_VERSION }}
+          gfx: gfx90a,gfx942,gfx950,gfx1100,gfx1201
+
+      - name: Verify the ROCm compiler
+        if: matrix.arch == 'x86_64'
+        run: hipcc --version
 
       - name: Build wheel
         env:
-          CUDA_HOME: /usr/local/cuda-13.2
+          CUDA_HOME: ${{ steps.cuda-toolkit.outputs.CUDA_PATH }}
           CMAKE_BUILD_PARALLEL_LEVEL: "2"
         run: |
-          export PATH="/usr/local/cuda-13.2/bin:/opt/python/${{ env.BUILD_PYTHON_TAG }}/bin:${PATH}"
+          export PATH="/opt/python/${{ env.BUILD_PYTHON_TAG }}/bin:${PATH}"
+          nvcc --version
+          "$CXX" --version
           python -m pip install --upgrade pip
           # CUDA-enabled torch used only to compile against (no build isolation). The spec comes from
           # ${PKG_DIR}/pyproject.toml [project].dependencies, so the wheel is built against the torch minor it declares.
@@ -123,7 +151,20 @@ jobs:
             --exclude 'libcudart.so*' \
             --exclude 'libcublas*.so*' \
             --exclude 'libcuda.so*' \
-            --exclude 'libnvToolsExt.so*'
+            --exclude 'libnvToolsExt.so*' \
+            --exclude 'libamdhip64*.so*' \
+            --exclude 'libhiprtc*.so*'
+
+      - name: Check CUDA linkage
+        run: |
+          export PATH="/opt/python/${{ env.BUILD_PYTHON_TAG }}/bin:${PATH}"
+          scripts/check_cuda_linkage.sh dist/*.whl
+
+      - name: Check ROCm linkage and the embedded images
+        if: matrix.arch == 'x86_64'
+        run: |
+          export PATH="/opt/python/${{ env.BUILD_PYTHON_TAG }}/bin:${PATH}"
+          scripts/check_rocm_linkage.sh dist/*.whl gfx90a,gfx942,gfx950,gfx1100,gfx1201,gfx10-3-generic,gfx11-generic,gfx12-generic
 
       - uses: actions/upload-artifact@v7
         with:
@@ -182,10 +223,20 @@ jobs:
           print("serron", serron.__version__, "OK on torch", torch.__version__)
           EOF
 
-  # Windows wheel (x86_64)
-  windows-wheel:
-    needs: [verify]
-    runs-on: windows-2025
+  smoke-test-cuda-load:
+    needs: [linux-wheels]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # cu129 only carries torch 2.13, the floor; cu132 takes the newest.
+          - index: cu129
+            cuda_major: "12"
+            torch: floor
+          - index: cu132
+            cuda_major: "13"
+            torch: newest
     steps:
       - uses: actions/checkout@v7
 
@@ -193,15 +244,93 @@ jobs:
         with:
           python-version: ${{ env.BUILD_PYTHON }}
 
-      - name: Install CUDA toolkit
-        uses: Jimver/cuda-toolkit@v0.2.36
+      - uses: actions/download-artifact@v8
         with:
-          cuda: "13.2.0"
+          name: wheels-linux-x86_64
+          path: dist
+
+      - name: Install wheel with a CUDA ${{ matrix.cuda_major }} torch
+        env:
+          TORCH_AXIS: ${{ matrix.torch }}
+        run: |
+          torch_req="$(python "${GITHUB_WORKSPACE}/scripts/torch_req.py")"
+          echo "installing ${torch_req} from ${{ matrix.index }}"
+          python -m pip install --index-url "https://download.pytorch.org/whl/${{ matrix.index }}" "${torch_req}"
+          python -m pip install --no-index --find-links dist "${PACKAGE}"
+
+      - name: Import and check the CUDA kernels registered
+        working-directory: ${{ runner.temp }}
+        run: |
+          python - <<'EOF'
+          import torch
+          import serron
+
+          assert torch.version.cuda.split(".")[0] == "${{ matrix.cuda_major }}", torch.version.cuda
+          for op in ("erode", "dilate", "erode_backward", "dilate_backward"):
+              assert torch._C._dispatch_has_kernel_for_dispatch_key(f"serron::{op}", "CUDA"), op
+          print("serron", serron.__version__, "loads its CUDA kernels on torch", torch.__version__)
+          EOF
+
+  smoke-test-rocm-load:
+    needs: [linux-wheels]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          python-version: ${{ env.BUILD_PYTHON }}
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: wheels-linux-x86_64
+          path: dist
+
+      - name: Install wheel with a ROCm 10 torch
+        run: |
+          uv venv rocm-env --python "${BUILD_PYTHON}"
+          echo 'rocm[libraries]==10.0.*' > rocm-override.txt
+          uv pip install --python rocm-env --index "${ROCM_TORCH_INDEX}" --override rocm-override.txt torch
+          uv pip install --python rocm-env --no-deps dist/serron-*.whl
+
+      - name: Import and check the ROCm kernels registered
+        working-directory: ${{ runner.temp }}
+        run: |
+          "${GITHUB_WORKSPACE}/rocm-env/bin/python" - <<'EOF'
+          import torch
+          import serron
+
+          assert torch.version.hip, torch.version.hip
+          assert torch.version.rocm.split(".")[0] == "10", torch.version.rocm
+          for op in ("erode", "dilate", "erode_backward", "dilate_backward"):
+              assert torch._C._dispatch_has_kernel_for_dispatch_key(f"serron::{op}", "CUDA"), op
+          print("serron", serron.__version__, "registers its ROCm kernels on torch", torch.__version__)
+          EOF
+
+  # Windows wheel (x86_64)
+  windows-wheel:
+    needs: [verify]
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.BUILD_PYTHON }}
+
+      # TODO: return to Jimver/cudatollkit once the PR is merged to teh upstream
+      - name: Install CUDA toolkit
+        id: cuda-toolkit
+        uses: vhrabar/cuda-toolkit@temp
+        with:
+          cuda: ${{ env.CUDA_VERSION }}
           method: local
+          use-github-cache: false
 
       - name: Verify CUDA CRT headers
         shell: cmd
-        run: dir "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.2\include\crt"
+        run: dir "%CUDA_PATH%\include\crt"
 
       - name: Build wheel
         env:
@@ -214,15 +343,89 @@ jobs:
           python -m pip install $buildReqs.Split() cmake ninja build
           python -m build --wheel --no-isolation "${env:PKG_DIR}" --outdir dist
 
+      - name: Import and check the CUDA kernels registered
+        working-directory: ${{ runner.temp }}
+        run: |
+          python -m pip install --no-index --find-links "${env:GITHUB_WORKSPACE}/dist" "${env:PACKAGE}"
+          @'
+          import torch
+          import serron
+
+          assert torch.version.cuda.split(".")[0] == "13", torch.version.cuda
+          for op in ("erode", "dilate", "erode_backward", "dilate_backward"):
+              assert torch._C._dispatch_has_kernel_for_dispatch_key(f"serron::{op}", "CUDA"), op
+          print("serron", serron.__version__, "loads its CUDA kernels on torch", torch.__version__)
+          '@ | python -
+
       - uses: actions/upload-artifact@v7
         with:
           name: wheels-windows-x86_64
           path: dist/*.whl
 
+  # Windows wheel (arm64)
+  windows-arm64-wheel:
+    needs: [verify]
+    runs-on: windows-11-arm
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.BUILD_PYTHON }}
+          architecture: arm64
+
+      # TODO: return to Jimver/cudatollkit once the PR is merged to teh upstream
+      - name: Install CUDA toolkit
+        id: cuda-toolkit
+        timeout-minutes: 25
+        uses: vhrabar/cuda-toolkit@temp
+        with:
+          cuda: ${{ env.WIN_ARM64_CUDA_VERSION }}
+          method: local
+          # Only what the build needs: installing every component hung on windows-11-arm for over 30 minutes
+          sub-packages: '["nvcc", "nvvm", "crt", "cudart", "thrust", "visual_studio_integration"]'
+          use-github-cache: false
+          log-file-suffix: "windows-arm64.txt"
+
+      - name: Verify CUDA CRT headers
+        shell: cmd
+        run: dir "%CUDA_PATH%\include\crt"
+
+      - name: Build wheel
+        env:
+          CMAKE_BUILD_PARALLEL_LEVEL: "2"
+        run: |
+          python -m pip install --upgrade pip
+          # NVIDIA's index carries torch only, so its dependencies still come from PyPI, which has no win_arm64 torch
+          $torchReq = python -c "import pathlib, tomllib; print(next(d for d in tomllib.loads(pathlib.Path('${env:PKG_DIR}/pyproject.toml').read_text())['project']['dependencies'] if d.startswith('torch')))"
+          python -m pip install --extra-index-url "${env:WIN_ARM64_TORCH_INDEX}" "$torchReq"
+          $buildReqs = python -c "import pathlib, tomllib; print(' '.join(tomllib.loads(pathlib.Path('${env:PKG_DIR}/pyproject.toml').read_text())['build-system']['requires']))"
+          python -m pip install $buildReqs.Split() cmake ninja build
+          python -m build --wheel --no-isolation "${env:PKG_DIR}" --outdir dist
+
+      - name: Import and check the CUDA kernels registered
+        working-directory: ${{ runner.temp }}
+        run: |
+          python -m pip install --no-index --find-links "${env:GITHUB_WORKSPACE}/dist" "${env:PACKAGE}"
+          @'
+          import torch
+          import serron
+
+          assert torch.version.cuda.split(".")[0] == "13", torch.version.cuda
+          for op in ("erode", "dilate", "erode_backward", "dilate_backward"):
+              assert torch._C._dispatch_has_kernel_for_dispatch_key(f"serron::{op}", "CUDA"), op
+          print("serron", serron.__version__, "loads its CUDA kernels on torch", torch.__version__)
+          '@ | python -
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wheels-windows-arm64
+          path: dist/*.whl
+
   # Attach every artifact to the GitHub Release
   attach-to-release:
     if: github.event_name == 'release'
-    needs: [sdist, linux-wheels, smoke-test-cpu, windows-wheel]
+    needs: [sdist, linux-wheels, smoke-test-cpu, smoke-test-cuda-load, smoke-test-rocm-load, windows-wheel, windows-arm64-wheel]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v8

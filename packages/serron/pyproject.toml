@@ -1,16 +1,18 @@
 [project]
 name = "serron"
-version = "0.4.0"
-description = "Mathematical Morphology module for PyTorch (CUDA), providing differentiable operators and learnable network layers."
+version = "0.6.2"
+description = "Mathematical Morphology module for PyTorch (CUDA and ROCm), providing differentiable operators and learnable network layers."
 readme = "README.md"
 requires-python = ">=3.12"
 authors = [
     { name = "Vedran Hrabar", email = "vedran.hrabar@outlook.com" },
 ]
-license = "MIT"
-license-files = ["LICENSE"]
+license = "MIT AND BSD-3-Clause"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES"]
 keywords = [
     "cuda",
+    "rocm",
+    "hip",
     "gpu",
     "pytorch",
     "morphology",
@@ -28,6 +30,7 @@ classifiers = [
 
     "Environment :: GPU",
     "Environment :: GPU :: NVIDIA CUDA",
+    "Environment :: GPU :: NVIDIA CUDA :: 12",
     "Environment :: GPU :: NVIDIA CUDA :: 13",
 
     "Intended Audience :: Developers",
@@ -61,24 +64,24 @@ dependencies = [
 [project.urls]
 Homepage = "https://github.com/vhrabar/serron"
 Source = "https://github.com/vhrabar/serron"
-Documentation =  "https://github.com/vhrabar/serron/wiki"
+Documentation =  "https://serron.readthedocs.io/en/latest/"
 Changelog = "https://github.com/vhrabar/serron/blob/main/CHANGELOG.md"
 "Bug Tracker" = "https://github.com/vhrabar/serron/issues"
 
 
 [build-system]
-requires = ["scikit-build-core==1.1.1"]
+requires = ["scikit-build-core==1.1.2"]
 build-backend = "scikit_build_core.build"
 
 
 [dependency-groups]
-build = ["scikit-build-core==1.1.1", "cmake", "ninja"]
+build = ["scikit-build-core==1.1.2", "cmake", "ninja"]
 
 
 
 [tool.scikit-build]
 minimum-version = "build-system.requires"
-cmake.version = ">=3.24"
+cmake.version = ">=3.27"
 build-dir = "build/{wheel_tag}"
 
 wheel.py-api = "py3"
