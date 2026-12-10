@@ -57,6 +57,7 @@ add_library(_C_cuda SHARED
         csrc/gpu/morphology/dispatch_info.cpp
         csrc/cuda/utils/backend.cpp
         csrc/cuda/utils/driver.cpp
+        csrc/cuda/utils/images.cpp
         ${_serron_fatbin_headers}
 )
 target_include_directories(_C_cuda PRIVATE "${_serron_generated_dir}")

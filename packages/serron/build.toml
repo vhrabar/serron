@@ -12,16 +12,31 @@ backends = [
 repo-id = "vhrabar/serron"
 
 [torch]
+pyext = [
+    "py",
+    "pyi",
+    "json",
+    "txt",
+]
 src = [
     "torch-ext/torch_binding.cpp",
     "torch-ext/torch_binding.h",
 ]
+
+[torch.stable-abi]
+cpu = "2.13"
+cuda = "2.13"
 
 [kernel.morphology_cpu]
 language = "cpp-cpu"
 depends = ["torch"]
 src = [
     "csrc/ops.h",
+    "csrc/morph_algorithm.h",
+    "csrc/compat/acc_type.h",
+    "csrc/compat/check.h",
+    "csrc/compat/flatness.h",
+    "csrc/compat/grain_size.h",
     "csrc/cpu/morphology/backward.cpp",
     "csrc/cpu/morphology/enums.h",
     "csrc/cpu/morphology/operators.cpp",
@@ -35,13 +50,38 @@ language = "cpp-cuda"
 depends = ["torch"]
 src = [
     "csrc/ops.h",
-    "csrc/cuda/morphology/backward.cu",
-    "csrc/cuda/morphology/enums.cuh",
-    "csrc/cuda/morphology/operators.cu",
-    "csrc/cuda/morphology/ops_policy.cuh",
-    "csrc/cuda/morphology/scan.cuh",
-    "csrc/cuda/morphology/separable.cuh",
-    "csrc/cuda/utils/boundaries.cuh",
-    "csrc/cuda/utils/declarations.cuh",
-    "csrc/cuda/utils/smem.cuh",
+    "csrc/morph_algorithm.h",
+    "csrc/compat/acc_type.h",
+    "csrc/compat/atomic.cuh",
+    "csrc/compat/check.h",
+    "csrc/compat/flatness.h",
+    "csrc/compat/grain_size.h",
+    "csrc/cuda/utils/backend.cpp",
+    "csrc/cuda/utils/device_runtime.h",
+    "csrc/cuda/utils/driver.cpp",
+    "csrc/cuda/utils/driver.h",
+    "csrc/cuda/utils/linked_kernels.cpp",
+    "csrc/cuda/utils/shuffle.cuh",
+    "csrc/gpu/morphology/algorithm.h",
+    "csrc/gpu/morphology/arg_tap.h",
+    "csrc/gpu/morphology/backward.cpp",
+    "csrc/gpu/morphology/backward_kernels.cu",
+    "csrc/gpu/morphology/dispatch_info.cpp",
+    "csrc/gpu/morphology/entry_points.h",
+    "csrc/gpu/morphology/enums.h",
+    "csrc/gpu/morphology/forward_kernels.cu",
+    "csrc/gpu/morphology/kernel_tables.h",
+    "csrc/gpu/morphology/operators.cpp",
+    "csrc/gpu/morphology/ops_policy.cuh",
+    "csrc/gpu/morphology/scan.cuh",
+    "csrc/gpu/morphology/separable.h",
+    "csrc/gpu/morphology/thresholds.h",
+    "csrc/gpu/utils/backend.h",
+    "csrc/gpu/utils/border_mode.h",
+    "csrc/gpu/utils/boundaries.cuh",
+    "csrc/gpu/utils/declarations.h",
+    "csrc/gpu/utils/device_runtime.h",
+    "csrc/gpu/utils/launch.h",
+    "csrc/gpu/utils/shuffle.cuh",
+    "csrc/gpu/utils/smem.h",
 ]
