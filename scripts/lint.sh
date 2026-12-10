@@ -52,14 +52,22 @@ stage_clang_format() {
 
 LICENSE_COPIES=(LICENSE THIRD_PARTY_NOTICES)
 
+# Where each file in LICENSE_COPIES is copied to. The .txt copies ship inside the kernel-builder variants, which
+# only pick up files by extension from torch-ext/serron.
+license_copy_targets() {
+    echo "packages/serron/$1" "packages/serron/torch-ext/serron/$1.txt"
+}
+
 stage_license_copies() {
     echo '== License copies =='
-    local rc=0 file
+    local rc=0 file target
     for file in "${LICENSE_COPIES[@]}"; do
-        if ! cmp -s "$file" "packages/serron/$file"; then
-            echo "packages/serron/$file differs from $file; copy it over (scripts/lint.sh fix does)" >&2
-            rc=1
-        fi
+        for target in $(license_copy_targets "$file"); do
+            if ! cmp -s "$file" "$target"; then
+                echo "$target differs from $file; copy it over (scripts/lint.sh fix does)" >&2
+                rc=1
+            fi
+        done
     done
     [ $rc -eq 0 ] && echo "${LICENSE_COPIES[*]} match their packaged copies."
     return $rc
@@ -91,9 +99,11 @@ stage_fix() {
     fi
 
     echo '== License copies =='
-    local file
+    local file target
     for file in "${LICENSE_COPIES[@]}"; do
-        cp "$file" "packages/serron/$file" || rc=1
+        for target in $(license_copy_targets "$file"); do
+            cp "$file" "$target" || rc=1
+        done
     done
 
     echo 'Note: pyrefly is type-check only and has no autofix.'

@@ -10,7 +10,7 @@ import torch
 from serron._algorithms import feasible_algorithms
 from serron.autograd import _ErodeFunction
 from serron.enums import Algorithm
-from tests.conftest import flat_se, make_image, make_se, requires_cuda
+from tests.conftest import flat_se, make_image, make_se, requires_cpu_kernels, requires_cuda
 
 _LIMIT = 65535
 _BORDER = 0
@@ -38,6 +38,7 @@ def _erode(x: torch.Tensor, kernel: torch.Tensor, algo: Algorithm) -> tuple[torc
     return output.detach(), xi.grad, ki.grad
 
 
+@requires_cpu_kernels
 @requires_cuda
 @pytest.mark.parametrize("flat", [True, False], ids=["flat", "non-flat"])
 @pytest.mark.parametrize("shape", list(_SHAPES.values()), ids=list(_SHAPES))

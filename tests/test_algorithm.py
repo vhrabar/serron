@@ -22,7 +22,7 @@ from serron._algorithms import (
 from serron._timing import time_ms
 from serron.autograd import _DilateFunction, _ErodeFunction, ops
 from serron.enums import Algorithm
-from tests.conftest import flat_se, make_image, requires_cuda
+from tests.conftest import flat_se, make_image, requires_cpu_kernels, requires_cuda
 
 _OPS = ["erode", "dilate"]
 _DIRECT = [Algorithm.ELEMENT, Algorithm.TILED]
@@ -125,6 +125,7 @@ def test_invalid_algo_is_rejected(device: torch.device) -> None:
         ops.erode(x, kernel, _BORDER, True, 99)
 
 
+@requires_cpu_kernels
 def test_cpu_only_takes_auto() -> None:
     x = torch.zeros(1, 1, 8, 8)
     kernel = torch.zeros(3, 3)
