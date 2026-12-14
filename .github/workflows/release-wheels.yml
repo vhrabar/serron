@@ -114,7 +114,7 @@ jobs:
 
       - name: Install ROCm
         if: matrix.arch == 'x86_64'
-        uses: vhrabar/rocm-toolkit@v1.2.0
+        uses: vhrabar/rocm-toolkit@v1.2.1
         with:
           version: ${{ env.ROCM_VERSION }}
           gfx: gfx90a,gfx942,gfx950,gfx1100,gfx1201
