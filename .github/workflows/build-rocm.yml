@@ -73,7 +73,7 @@ jobs:
 
       - name: Install ROCm
         id: rocm
-        uses: vhrabar/rocm-toolkit@v1.2.0
+        uses: vhrabar/rocm-toolkit@v1.2.1
         with:
           version: ${{ env.ROCM_VERSION }}
           gfx: ${{ env.ROCM_ARCHS }}
