@@ -1,5 +1,8 @@
 cmake_minimum_required(VERSION 3.27)
 
+# The oldest macOS torch ships Aarch64 wheels for
+set(CMAKE_OSX_DEPLOYMENT_TARGET "14.0" CACHE STRING "Minimum macOS version")
+
 if(NOT DEFINED CMAKE_CUDA_COMPILER)
     if(DEFINED ENV{CUDA_HOME})
         set(CMAKE_CUDA_COMPILER "$ENV{CUDA_HOME}/bin/nvcc" CACHE FILEPATH "" FORCE)
@@ -192,7 +195,13 @@ configure_file(cmake/_build_info.py.in "${CMAKE_CURRENT_BINARY_DIR}/_build_info.
 foreach(_target IN LISTS _serron_targets)
     set_target_properties(${_target} PROPERTIES PREFIX "")
 
-    if(NOT WIN32)
+    if(APPLE)
+        set_target_properties(${_target} PROPERTIES
+                SUFFIX        ".so"
+                BUILD_RPATH   "${TORCH_LIB_DIR}"
+                INSTALL_RPATH "@loader_path/../torch/lib"
+        )
+    elseif(NOT WIN32)
         set_target_properties(${_target} PROPERTIES
                 BUILD_RPATH   "${TORCH_LIB_DIR}"
                 INSTALL_RPATH "$ORIGIN/../torch/lib"
