@@ -4,8 +4,7 @@ Mathematical Morphology module for PyTorch (CUDA and ROCm), providing differenti
 
 ## Install
 
-One prebuilt wheel per platform covers every supported interpreter, on Linux (x86_64,
-aarch64) and Windows (x86_64, ARM64).
+One prebuilt wheel per platform covers every supported interpreter, on Linux (x86_64, aarch64), Windows (x86_64, ARM64) and macOS (Apple Silicon, macOS 14 or newer).
 
 ```bash
 pip install serron
@@ -32,7 +31,9 @@ On gfx1036 iGPUs (the graphics in Ryzen 7000 and 9000 desktop CPUs), a bug in AM
 | CUDA    | Linux (x86_64, aarch64), Windows (x86_64) | CUDA 12 or 13 | native for compute capability 7.5 to 12.0, PTX for 12.0 and up |
 | CUDA    | Windows (ARM64)                    | CUDA 13 (NVIDIA's `+cu134` torch) | native for compute capability 8.9, 10.0 and 12.0, PTX for 12.0 and up |
 | ROCm    | Linux (x86_64)                     | ROCm 10| native for `gfx90a`, `gfx942`, `gfx950`, `gfx1100`, `gfx1201`; family images for the rest of gfx103x, gfx11 and gfx12; portable SPIR-V for the rest |
-| CPU     | Linux, Windows                     | any                          | C++                                                             |
+| CPU     | Linux, Windows, macOS (ARM64)      | any                          | C++                                                             |
+
+On macOS the kernels run on the CPU. Serron has no MPS (Apple GPU) backend: an op on an `mps` tensor raises `NotImplementedError`, so move the tensors to the CPU first.
 
 ## Usage
 
@@ -266,6 +267,8 @@ uv sync --no-default-groups --group dev --group cu134-win-arm64 # Windows on ARM
 
 On Linux x86_64, AMD GPUs use `rocm-<arch code>` groups: `rocm-gfx90a`, `rocm-gfx942`, `rocm-gfx950`,
 `rocm-gfx1036`, `rocm-gfx1100`, `rocm-gfx1201`.
+
+On macOS (Apple Silicon), use the `cpu` or `cpu-newest` group. The build needs Xcode's command line tools with C++23 support (CI uses the ones on GitHub's `macos-15` image) and targets macOS 14, as torch's arm64 wheels do; `-DCMAKE_OSX_DEPLOYMENT_TARGET` or the `MACOSX_DEPLOYMENT_TARGET` environment variable changes it.
 
 ### Building the wheel
 

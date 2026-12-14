@@ -1,7 +1,6 @@
 # Installation
 
-One prebuilt wheel per platform covers every supported interpreter, on Linux (x86_64,
-aarch64) and Windows (x86_64, ARM64).
+One prebuilt wheel per platform covers every supported interpreter, on Linux (x86_64, aarch64), Windows (x86_64, ARM64) and macOS (Apple Silicon, macOS 14 or newer).
 
 ```bash
 pip install serron
@@ -28,4 +27,6 @@ On gfx1036 iGPUs (the graphics in Ryzen 7000 and 9000 desktop CPUs), a bug in AM
 | CUDA    | Linux (x86_64, aarch64), Windows (x86_64) | CUDA 12 or 13 | native for compute capability 7.5 to 12.0, PTX for 12.0 and up |
 | CUDA    | Windows (ARM64)                    | CUDA 13 (NVIDIA's `+cu134` torch) | native for compute capability 8.9, 10.0 and 12.0, PTX for 12.0 and up |
 | ROCm    | Linux (x86_64)                     | ROCm 10| native for `gfx90a`, `gfx942`, `gfx950`, `gfx1100`, `gfx1201`; family images for the rest of gfx103x, gfx11 and gfx12; portable SPIR-V for the rest |
-| CPU     | Linux, Windows                     | any                          | C++                                                             |
+| CPU     | Linux, Windows, macOS (ARM64)      | any                          | C++                                                             |
+
+On macOS the kernels run on the CPU. Serron has no MPS (Apple GPU) backend: an op on an `mps` tensor raises `NotImplementedError`, so move the tensors to the CPU first.
