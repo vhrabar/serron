@@ -88,7 +88,7 @@ dev = [
     "pyrefly",
     "prek",
     "scikit-build-core==1.1.2",
-    "cmake==4.4.5",
+    "cmake==4.5.1",
     "ninja",
 ]
 cpu = ["torch==2.13.*"]
