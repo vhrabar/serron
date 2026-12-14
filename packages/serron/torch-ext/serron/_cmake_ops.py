@@ -9,7 +9,7 @@ import importlib
 import importlib.util
 import os
 import sys
-from typing import Protocol, cast
+from typing import NoReturn, Protocol, cast
 
 import torch
 
@@ -196,3 +196,38 @@ def add_op_namespace_prefix(op_name: str) -> str:
 
 
 _register_autocast()
+
+# Every op the schema defines; each takes a tensor, so an MPS tensor dispatches to the MPS key
+_OPS = (
+    "erode",
+    "dilate",
+    "erode_backward",
+    "dilate_backward",
+    "feasible_algos",
+    "heuristic_algo",
+    "set_separable_min_k",
+    "get_separable_min_k",
+    "selected_image_target",
+)
+
+
+def _no_mps_backend(*_args: object, **_kwargs: object) -> NoReturn:
+    raise NotImplementedError(
+        "Serron has no MPS (Apple GPU) backend. Move the tensors to the CPU with .cpu() or .to('cpu'); the CPU kernels "
+        "run on Apple Silicon."
+    )
+
+
+def _register_mps() -> torch.library.Library:
+    """
+    Give every op an MPS kernel that raises a clear error, in place of the dispatcher's generic "could not run".
+
+    The returned library must be kept alive: the registrations are dropped when it is garbage collected.
+    """
+    lib = torch.library.Library(_namespace, "IMPL")
+    for op in _OPS:
+        lib.impl(op, _no_mps_backend, "MPS")
+    return lib
+
+
+_mps_lib = _register_mps()

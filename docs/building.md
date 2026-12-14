@@ -32,6 +32,8 @@ uv sync --no-default-groups --group dev --group cu134-win-arm64 # Windows on ARM
 On Linux x86_64, AMD GPUs use `rocm-<arch code>` groups: `rocm-gfx90a`, `rocm-gfx942`, `rocm-gfx950`,
 `rocm-gfx1036`, `rocm-gfx1100`, `rocm-gfx1201`.
 
+On macOS (Apple Silicon), use the `cpu` or `cpu-newest` group. The build needs Xcode's command line tools with C++23 support (CI uses the ones on GitHub's `macos-15` image) and targets macOS 14, as torch's arm64 wheels do; `-DCMAKE_OSX_DEPLOYMENT_TARGET` or the `MACOSX_DEPLOYMENT_TARGET` environment variable changes it.
+
 ## Building the wheel
 
 Building the CUDA extension from source needs a CUDA toolkit (`nvcc` and `cuda.h`), 12.8 or newer for the

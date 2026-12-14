@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Wheels for macOS on Apple Silicon (macOS 14 or newer), with the CPU kernels. The CPU tests run on macOS in CI (#119).
+- An op on an MPS tensor raises `NotImplementedError` saying Serron has no MPS backend and to move the tensors to the CPU, instead of the dispatcher's generic "could not run" error (#119).
+
 ## [0.6.2] - 2026-12-10
 
 ### Added
