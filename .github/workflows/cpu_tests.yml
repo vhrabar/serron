@@ -16,12 +16,13 @@ concurrency:
 
 jobs:
   pytest:
-    name: pytest (py${{ matrix.python }}, ${{ matrix.torch }})
+    name: pytest (${{ matrix.os }}, py${{ matrix.python }}, ${{ matrix.torch }})
     if: ${{ !github.event.pull_request.draft }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest, macos-15]
         python: ["3.12", "3.13", "3.14"]
         torch: [cpu, cpu-newest]
     steps:
