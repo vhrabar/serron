@@ -84,7 +84,7 @@ rocm-sdk-device-gfx1201 = { index = "pytorch-rocm100", marker = "sys_platform ==
 dev = [
     "pytest",
     "pytest-benchmark",
-    "ruff==0.17.6",
+    "ruff==0.17.7",
     "pyrefly",
     "prek",
     "scikit-build-core==1.1.2",
