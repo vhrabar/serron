@@ -14,8 +14,11 @@ Used in (paths relative to packages/serron/):
 
   csrc/cuda/utils/driver.h, csrc/cuda/utils/driver.cpp
       runtime binding to the CUDA driver API (from c10/cuda/driver_api.h/.cpp)
+  csrc/rocm/utils/runtime.hip.h, csrc/rocm/utils/runtime.cpp
+      runtime binding to the HIP runtime, modelled on the CUDA driver binding
+      above (from c10/cuda/driver_api.h/.cpp)
   csrc/compat/atomic.cuh
-      BFloat16 atomic add by compare-and-swap (from AtomicFPOp in
+      atomic add for float and double, standing in for gpuAtomicAdd (from
       torch/headeronly/cuda/Atomic.h)
   csrc/compat/acc_type.h
       accumulate-type trait and its table (from ATen/AccumulateType.h)

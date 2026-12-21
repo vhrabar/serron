@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Portions derived from PyTorch (c10/cuda/driver_api.h)
+// Copyright (c) PyTorch contributors
+// see THIRD_PARTY_NOTICES for full copyright and license text.
 #ifndef SERRON_ROCM_RUNTIME_HIP_H
 #define SERRON_ROCM_RUNTIME_HIP_H
 

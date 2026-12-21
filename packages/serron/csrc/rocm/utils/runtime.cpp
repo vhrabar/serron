@@ -1,3 +1,8 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Portions derived from PyTorch (c10/cuda/driver_api.cpp)
+// Copyright (c) PyTorch contributors
+// see THIRD_PARTY_NOTICES for full copyright and license text.
+
 #include <rocm/utils/runtime.hip.h>
 
 #include <compat/check.h>
