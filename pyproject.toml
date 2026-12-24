@@ -3,7 +3,7 @@ name = "serron-workspace"
 version = "0"
 dependencies = [
     "kornia>=0.9.2; sys_platform != 'win32' or platform_machine != 'ARM64'",
-    "scikit-build-core==1.1.2",
+    "scikit-build-core==1.2.0",
     "scipy-stubs~=1.18.1.1",
     "serron",
     "torch>=2.13",
@@ -84,10 +84,10 @@ rocm-sdk-device-gfx1201 = { index = "pytorch-rocm100", marker = "sys_platform ==
 dev = [
     "pytest",
     "pytest-benchmark",
-    "ruff==0.17.7",
+    "ruff==0.17.8",
     "pyrefly",
     "prek",
-    "scikit-build-core==1.1.2",
+    "scikit-build-core==1.2.0",
     "cmake==4.5.1",
     "ninja",
 ]
