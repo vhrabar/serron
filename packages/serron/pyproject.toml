@@ -71,12 +71,12 @@ Changelog = "https://github.com/vhrabar/serron/blob/main/CHANGELOG.md"
 
 
 [build-system]
-requires = ["scikit-build-core==1.1.2"]
+requires = ["scikit-build-core==1.2.0"]
 build-backend = "scikit_build_core.build"
 
 
 [dependency-groups]
-build = ["scikit-build-core==1.1.2", "cmake", "ninja"]
+build = ["scikit-build-core==1.2.0", "cmake", "ninja"]
 
 
 
